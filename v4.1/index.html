@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
-  <title>ROUTE TACTICS V4.17 | ルート・タクティクス</title>
+  <title>ROUTE TACTICS V4.18 | ルート・タクティクス</title>
 
   <!-- iPhone Safari ホーム画面追加（PWAフルスクリーン）設定 -->
   <meta name="apple-mobile-web-app-capable" content="yes" />
@@ -14,7 +14,7 @@
   <link rel="manifest" id="pwaManifest" href="" />
 
   <!-- 外部スタイルシート（キャッシュ対策バージョン付与） -->
-  <link rel="stylesheet" href="./style.css?v=4.17" />
+  <link rel="stylesheet" href="./style.css?v=4.18" />
 
   <!-- 日本の祝日判定ライブラリ -->
   <script src="https://cdn.jsdelivr.net/npm/@holiday-jp/holiday_jp@2.4.1/release/holiday_jp.min.js"></script>
@@ -28,9 +28,9 @@
         <div class="brand-bar"></div>
         <div>
           <div class="brand-title">
-            ROUTE TACTICS <span class="version-badge">V4.17 PWA</span>
+            ROUTE TACTICS <span class="version-badge">V4.18 PWA</span>
           </div>
-          <div class="brand-sub">ルート・タクティクス｜SCHEDULE-SYNCED LEG ETC DISCOUNT, STAY-TIME, LEG WEATHER &amp; POLYLINE</div>
+          <div class="brand-sub">ルート・タクティクス｜HIGHWAY-STEP EXTRACTED ETC ENGINE, STAY-TIME, LEG WEATHER &amp; POLYLINE</div>
         </div>
       </div>
       <div class="profile-pill">
@@ -173,7 +173,7 @@
           <input type="checkbox" id="chkUrbanExclude" checked />
           <div>
             <div class="check-title">都市高速（名古屋高速・首都高等）の割引対象外を考慮</div>
-            <div class="check-desc">都市高速相当分を除外し、NEXCO地方部区間のみに30%割引を適用</div>
+            <div class="check-desc">ステップ案内から都市高速区間を自動判別し、NEXCO地方部区間のみに30%割引を適用</div>
           </div>
         </label>
 
@@ -181,13 +181,13 @@
           <input type="checkbox" id="chkNexcoFallback" checked />
           <div>
             <div class="check-title">NEXCO距離制計算エンジンでETC料金を自動補完・算出する</div>
-            <div class="check-desc">Google APIの0円誤判定を防ぎ、実走行距離×NEXCO単価（普通車）で自動算出</div>
+            <div class="check-desc">一般道アクセス分を除外し、高速ステップの実走行距離×NEXCO単価（普通車）で精密算出</div>
           </div>
         </label>
       </div>
 
       <div class="muted-note">
-        距離・時間・ポリライン描画: Google Routes API v2｜ETC料金: NEXCO普通車距離単価＋区間走行時刻別の休日/深夜割引連動
+        距離・時間・高速ステップ抽出・ポリライン描画: Google Routes API v2｜ETC料金: 高速実距離×NEXCO普通車単価＋区間時刻別割引連動
       </div>
     </section>
 
@@ -253,7 +253,7 @@
             <div class="sec-accent"></div>
             <span class="sec-title" id="compareHeaderTitle">3ルート戦略比較</span>
           </div>
-          <span class="muted-note" style="margin:0;">Google Routes API ＋ NEXCO料金 ＋ 区間別割引反映 完了</span>
+          <span class="muted-note" style="margin:0;">Google Routes API ＋ 高速実距離NEXCO料金 ＋ 区間別割引反映 完了</span>
         </div>
         <div id="strategyCards" class="strategy-grid"></div>
       </section>
@@ -308,6 +308,6 @@
   <div id="toast" class="status-toast"></div>
 
   <!-- 外部JavaScript（キャッシュ対策バージョン付与） -->
-  <script src="./app.js?v=4.17"></script>
+  <script src="./app.js?v=4.18"></script>
 </body>
 </html>
