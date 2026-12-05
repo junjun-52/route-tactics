@@ -2,7 +2,7 @@
 const svgIcon=`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512"><rect width="512" height="512" rx="112" fill="#0f172a"/><path d="M120 370 L210 150 L295 290 L392 135" fill="none" stroke="#f97316" stroke-width="38" stroke-linecap="round" stroke-linejoin="round"/><circle cx="120" cy="370" r="24" fill="#38bdf8"/><circle cx="392" cy="135" r="26" fill="#22c55e"/></svg>`;
 const iconUrl="data:image/svg+xml;charset=utf-8,"+encodeURIComponent(svgIcon);
 const touchEl=document.getElementById("appleTouchIcon");if(touchEl)touchEl.href=iconUrl;
-const manifest={name:"ROUTE TACTICS V4.21",short_name:"ROUTE TACTICS",start_url:"./",display:"standalone",background_color:"#0f172a",theme_color:"#0f172a",icons:[{src:iconUrl,sizes:"512x512",type:"image/svg+xml"}]};
+const manifest={name:"ROUTE TACTICS V4.22",short_name:"ROUTE TACTICS",start_url:"./",display:"standalone",background_color:"#0f172a",theme_color:"#0f172a",icons:[{src:iconUrl,sizes:"512x512",type:"image/svg+xml"}]};
 const manifestEl=document.getElementById("pwaManifest");if(manifestEl)manifestEl.href="data:application/manifest+json;charset=utf-8,"+encodeURIComponent(JSON.stringify(manifest));
 })();
 const STORAGE_KEY="route_tactics_v413";
@@ -134,46 +134,74 @@ if(route.travelAdvisory&&route.travelAdvisory.tollInfo&&Array.isArray(route.trav
 const jpy=route.travelAdvisory.tollInfo.estimatedPrice.find((p)=>p.currencyCode==="JPY");
 if(jpy)googleToll=Number(jpy.units||0)+Math.round((jpy.nanos||0)/1e9);
 }
-const stepInfo=isHighway?analyzeStepsForTollAndUrban(leg.steps||[],distMeters/1000,googleToll):{hasTollRoad:false,urbanRatio:0,estHwyKm:0};
-return{distanceKm:distMeters/1000,highwayKm:stepInfo.estHwyKm,hasTollRoad:stepInfo.hasTollRoad,urbanRatio:stepInfo.urbanRatio,durationMin:Math.max(1,Math.round(durationSec/60)),encodedPolyline:route.polyline?route.polyline.encodedPolyline:"",startLatLng:leg.startLocation&&leg.startLocation.latLng?leg.startLocation.latLng:null,endLatLng:leg.endLocation&&leg.endLocation.latLng?leg.endLocation.latLng:null,googleToll};
+const stepInfo=isHighway?analyzeNationwideSteps(leg.steps||[],distMeters/1000,googleToll):{hasTollRoad:false,urbanType:null,urbanMeters:0,nexcoMeters:0,estHwyKm:0,roadTags:[]};
+return{distanceKm:distMeters/1000,highwayKm:stepInfo.estHwyKm,hasTollRoad:stepInfo.hasTollRoad,urbanType:stepInfo.urbanType,urbanMeters:stepInfo.urbanMeters,nexcoMeters:stepInfo.nexcoMeters,roadTags:stepInfo.roadTags,durationMin:Math.max(1,Math.round(durationSec/60)),encodedPolyline:route.polyline?route.polyline.encodedPolyline:"",startLatLng:leg.startLocation&&leg.startLocation.latLng?leg.startLocation.latLng:null,endLatLng:leg.endLocation&&leg.endLocation.latLng?leg.endLocation.latLng:null,googleToll};
 }
-function analyzeStepsForTollAndUrban(steps,totalKm,googleToll){
-const urbanRegex=/(名古屋高速|首都高速|阪神高速|福岡高速|北九州高速|広島高速|名二環|名古屋第二環状|都市高速)/;
-const hwyBoardRegex=/(高速|自動車道|有料道路|新東名|新名神|東名|名神|中央道|北陸道|東海北陸|伊勢湾岸|名二環|圏央道|外環|京葉道路|第三京浜|横浜新道|関越道|東北道|常磐道|上信越|長野道|山陽道|中国道|九州道|沖縄道)/;
-let urbanMeters=0,hwyStepMeters=0;
+function analyzeNationwideSteps(steps,totalKm,googleToll){
+const urbanPatterns=[
+{name:"首都高速",re:/首都高速/},
+{name:"阪神高速",re:/阪神高速/},
+{name:"名古屋高速",re:/名古屋高速/},
+{name:"福岡高速",re:/福岡高速/},
+{name:"北九州高速",re:/北九州高速/},
+{name:"広島高速",re:/広島高速/},
+{name:"名二環",re:/(名二環|名古屋第二環状)/},
+{name:"東京外環道",re:/(外環|東京外かく環状)/},
+{name:"京葉/第三京浜/横浜新道",re:/(京葉道路|第三京浜|横浜新道|横浜横須賀道路)/}
+];
+const nexcoRegex=/(道央道|札樽道|道東道|東北道|秋田道|山形道|磐越道|常磐道|関越道|上信越道|北陸道|中央道|長野道|東名高速|新東名|名神高速|新名神|東海北陸|伊勢湾岸|東名阪|伊勢道|紀勢道|新名神|中国道|山陽道|播磨道|岡山道|米子道|松江道|広島道|浜田道|山陰道|瀬戸中央道|神戸淡路鳴門|しまなみ|徳島道|松山道|高松道|高知道|九州道|長崎道|大分道|宮崎道|東九州道|沖縄道|高速|自動車道|有料道路)/;
+let urbanMeters=0,nexcoMeters=0,detectedUrban=null;
+const roadTagSet=new Set();
 for(const s of steps){
 const inst=(s.navigationInstruction&&s.navigationInstruction.instructions)||"",m=s.distanceMeters||0;
-if(!/(方面|入口|ランプ)/.test(inst)){
-if(urbanRegex.test(inst)){urbanMeters+=m;hwyStepMeters+=m;}
-else if(hwyBoardRegex.test(inst)){hwyStepMeters+=m;}
+const isAccessSign=/(方面|入口|ランプ)/.test(inst);
+let matchedUrban=null;
+for(const u of urbanPatterns){if(u.re.test(inst)){matchedUrban=u.name;break;}}
+if(matchedUrban){
+if(!isAccessSign){urbanMeters+=m;detectedUrban=detectedUrban||matchedUrban;roadTagSet.add(matchedUrban);}
+}else if(nexcoRegex.test(inst)&&!isAccessSign){
+nexcoMeters+=m;
+const rm=inst.match(/(東名高速|新東名|名神高速|新名神|中央道|東海北陸|伊勢湾岸|北陸道|関越道|東北道|常磐道|山陽道|中国道|九州道|沖縄道)/);
+if(rm)roadTagSet.add(rm[1]);
 }
 }
-const hasTollRoad=googleToll>0||hwyStepMeters>=1500;
-const estHwyKm=hasTollRoad?Math.max(Math.round((hwyStepMeters/1000)*10)/10,Math.round(totalKm*0.65*10)/10):0;
-const urbanRatio=hwyStepMeters>0?Math.min(0.85,urbanMeters/hwyStepMeters):0;
-return{hasTollRoad,urbanRatio,estHwyKm:Math.min(totalKm,estHwyKm)};
+const totalHwyMeters=urbanMeters+nexcoMeters;
+const hasTollRoad=googleToll>0||totalHwyMeters>=1500;
+const estHwyKm=hasTollRoad?Math.max(Math.round((totalHwyMeters/1000)*10)/10,Math.round(totalKm*0.65*10)/10):0;
+if(roadTagSet.size===0&&hasTollRoad)roadTagSet.add("NEXCO/有料道路");
+return{hasTollRoad,urbanType:detectedUrban,urbanMeters,nexcoMeters,estHwyKm:Math.min(totalKm,estHwyKm),roadTags:Array.from(roadTagSet).slice(0,3)};
 }
 function buildWaypointPayload(text){
 const m=text.match(/^\s*(-?\d+(?:\.\d+)?)\s*,\s*(-?\d+(?:\.\d+)?)\s*$/);
 return m?{location:{latLng:{latitude:parseFloat(m[1]),longitude:parseFloat(m[2])}}}:{address:text};
 }
 function calculateLegToll(legData,isHighway,depDateObj,arrDateObj,opts){
-if(!isHighway||(!legData.hasTollRoad&&legData.googleToll<=0))return{normalToll:0,finalToll:0,discountLabel:"",actuallyHwy:false};
+if(!isHighway||(!legData.hasTollRoad&&legData.googleToll<=0))return{normalToll:0,finalToll:0,discountLabel:"",actuallyHwy:false,roadTags:[]};
 let baseNormal=legData.googleToll;
 if(baseNormal<=0&&opts.useNexcoFallback){
 const km=legData.highwayKm>0?legData.highwayKm:legData.distanceKm*0.75;
 baseNormal=Math.max(300,Math.round(((150+km*24.6)*1.1)/10)*10);
 }
-if(baseNormal<=0)return{normalToll:0,finalToll:0,discountLabel:"",actuallyHwy:false};
+if(baseNormal<=0)return{normalToll:0,finalToll:0,discountLabel:"",actuallyHwy:false,roadTags:[]};
 const isMidnight=opts.useMidnight?checkMidnightOverlap(depDateObj,arrDateObj):false,isHoliday=opts.useHoliday;
 let discountLabel="",finalToll=baseNormal;
 if(isHoliday||isMidnight){
-const nonDiscRatio=opts.excludeUrban?(legData.urbanRatio||0):0;
-const nexcoDiscTarget=baseNormal*(1-nonDiscRatio),urbanNonDisc=baseNormal*nonDiscRatio;
+let urbanNonDisc=0;
+if(opts.excludeUrban&&legData.urbanType){
+const urbanStandardFee=legData.urbanType==="名古屋高速"?780:legData.urbanType==="阪神高速"?900:legData.urbanType==="首都高速"?850:650;
+if(legData.nexcoMeters>1000){
+urbanNonDisc=Math.min(Math.round(baseNormal*0.6),urbanStandardFee);
+}else{
+urbanNonDisc=baseNormal;
+}
+}
+const nexcoDiscTarget=Math.max(0,baseNormal-urbanNonDisc);
 finalToll=Math.round((nexcoDiscTarget*0.7+urbanNonDisc)/10)*10;
+if(nexcoDiscTarget>0){
 discountLabel=isHoliday&&isMidnight?"休日・深夜割引適用":isHoliday?"休日割引適用":"深夜割引適用";
 }
-return{normalToll:baseNormal,finalToll,discountLabel,actuallyHwy:true};
+}
+return{normalToll:baseNormal,finalToll,discountLabel,actuallyHwy:true,roadTags:legData.roadTags||[]};
 }
 function checkMidnightOverlap(startDt,endDt){for(let t=startDt.getTime();t<=endDt.getTime();t+=600000){const h=new Date(t).getHours();if(h>=0&&h<4)return true;}return false;}
 function buildScheduleForStrategy(points,rawLegs,modes,stayMins,baseDateObj,timeMode,opts){
@@ -186,7 +214,7 @@ const leg=rawLegs[i],isHwy=modes[i]==="hwy",dep=new Date(cursorMs),arr=new Date(
 const isLastLeg=i===n-1,stay=!isLastLeg&&i<stayMins.length?Math.max(0,Number(stayMins[i])||0):0,nextDep=new Date(arr.getTime()+stay*60000);
 const tollInfo=calculateLegToll(leg,isHwy,dep,arr,opts);
 totalDistKm+=leg.distanceKm;totalNormalToll+=tollInfo.normalToll;totalFinalToll+=tollInfo.finalToll;
-scheduledLegs.push({index:i+1,from:points[i],to:points[i+1],toWaypointNumber:isLastLeg?null:i+1,isHwy:tollInfo.actuallyHwy,distanceKm:leg.distanceKm,durationMin:leg.durationMin,depTime:dep,arrTime:arr,stayMin:stay,nextDepTime:nextDep,normalToll:tollInfo.normalToll,finalToll:tollInfo.finalToll,discountLabel:tollInfo.discountLabel,encodedPolyline:leg.encodedPolyline,startLatLng:leg.startLatLng,endLatLng:leg.endLatLng,weather:null});
+scheduledLegs.push({index:i+1,from:points[i],to:points[i+1],toWaypointNumber:isLastLeg?null:i+1,isHwy:tollInfo.actuallyHwy,roadTags:tollInfo.roadTags,distanceKm:leg.distanceKm,durationMin:leg.durationMin,depTime:dep,arrTime:arr,stayMin:stay,nextDepTime:nextDep,normalToll:tollInfo.normalToll,finalToll:tollInfo.finalToll,discountLabel:tollInfo.discountLabel,encodedPolyline:leg.encodedPolyline,startLatLng:leg.startLatLng,endLatLng:leg.endLatLng,weather:null});
 cursorMs=nextDep.getTime();
 }
 const endTime=new Date(cursorMs),fuelCost=Math.round((totalDistKm/opts.fuelEfficiency)*opts.gasPrice);
@@ -206,7 +234,7 @@ const baseDateObj=new Date(yy,mm-1,dd,hh,min,0),timeMode=document.getElementById
 const opts={fuelEfficiency:parseFloat(document.getElementById("fuelEfficiency").value)||14.0,gasPrice:parseInt(document.getElementById("gasPrice").value,10)||160,splitCount:Math.max(1,parseInt(document.getElementById("splitCount").value,10)||1),useHoliday:document.getElementById("chkHolidayDisc").checked,useMidnight:document.getElementById("chkMidnightDisc").checked,excludeUrban:document.getElementById("chkUrbanExclude").checked,useNexcoFallback:document.getElementById("chkNexcoFallback").checked};
 const points=[origin,...waypoints.map((w)=>w.location.trim()),dest],stayMins=waypoints.map((w)=>Math.max(0,Number(w.stayMin)||0));
 const mixModes=legModes.slice(0,points.length-1),hwyModes=new Array(points.length-1).fill("hwy"),localModes=new Array(points.length-1).fill("local");
-const btn=document.getElementById("btnExecute");btn.disabled=true;btn.textContent="⏳ Google公式ETC料金・各地の天気を計算中...";
+const btn=document.getElementById("btnExecute");btn.disabled=true;btn.textContent="⏳ 全国高速判定・ETC料金・各地の天気を計算中...";
 try{
 const hwyPromises=[],localPromises=[];
 for(let i=0;i<points.length-1;i++){hwyPromises.push(callRoutesApi(points[i],points[i+1],true,apiKey));localPromises.push(callRoutesApi(points[i],points[i+1],false,apiKey));}
@@ -305,13 +333,16 @@ const diffBadgeHtml=`<span class="etc-disc">（全高速比：時間 ${formatSig
 document.getElementById("tollSummaryBox").innerHTML=`<div>【全高速ルート】 走行${formatDuration(hwy.totalMoveMin)} / 通常ETC: ${hwy.totalNormalToll.toLocaleString()}円 ➔ <span class="etc-disc">適用後: ${hwy.totalFinalToll.toLocaleString()}円</span></div><div>【ミックスルート（全${mix.legs.length}区間 / 走行${formatDuration(mix.totalMoveMin)}＋滞在${formatDuration(mix.totalStayMin)}）】 通常ETC: ${mix.totalNormalToll.toLocaleString()}円 ➔ <span class="etc-disc">適用後: ${mix.totalFinalToll.toLocaleString()}円</span> ${diffBadgeHtml}</div>`;
 document.getElementById("legDetailTitle").textContent=`▼ ${labelName} 区間別タイムテーブル＆適用ETC明細（到着時刻の現地天気付）`;
 document.getElementById("legTimelineList").innerHTML=target.legs.map((leg)=>{
-let etcHtml="ETC 0円";
-if(leg.isHwy){etcHtml=leg.normalToll>leg.finalToll?`<span class="etc-disc">${leg.discountLabel} ETC ${leg.finalToll.toLocaleString()}円</span> <span class="etc-orig">(通常${leg.normalToll.toLocaleString()}円)</span>`:`ETC ${leg.finalToll.toLocaleString()}円`;}
+let etcHtml="ETC 0円",roadTagHtml="";
+if(leg.isHwy){
+if(leg.roadTags&&leg.roadTags.length>0)roadTagHtml=` [${escapeHtml(leg.roadTags.join("/"))}]`;
+etcHtml=leg.normalToll>leg.finalToll?`<span class="etc-disc">${leg.discountLabel} ETC ${leg.finalToll.toLocaleString()}円</span> <span class="etc-orig">(通常${leg.normalToll.toLocaleString()}円)</span>`:`ETC ${leg.finalToll.toLocaleString()}円`;
+}
 const wpTag=leg.toWaypointNumber?`経由地${leg.toWaypointNumber}（${escapeHtml(leg.to)}）`:escapeHtml(leg.to);
 const stayHtml=leg.stayMin>0?`<span class="stay-pill">⏱ ${wpTag} 滞在${leg.stayMin}分 ➔ ${formatTime(leg.nextDepTime)}発</span>`:"";
 const weatherHtml=leg.weather?`<span class="leg-weather-pill">${leg.weather.icon} ${escapeHtml(leg.to)}到着時: ${leg.weather.text} ${leg.weather.temp}℃ / 降水${leg.weather.pop}%</span>`:"";
 const badgesRow=stayHtml||weatherHtml?`<div class="leg-badges-row">${stayHtml}${weatherHtml}</div>`:"";
-return`<li class="leg-item"><div class="leg-top"><span class="time-pill">${formatTime(leg.depTime)}発 ➔ ${formatTime(leg.arrTime)}着</span><span class="mode-pill ${leg.isHwy?"":"local"}">区間${leg.index}（${leg.isHwy?"高速":"下道"}）</span><strong>${escapeHtml(leg.from)} ➔ ${escapeHtml(leg.to)}</strong></div><div style="color:var(--text-muted); font-size:12px; font-weight:700;">（${leg.distanceKm.toFixed(1)}km / 移動${formatDuration(leg.durationMin)} / ${etcHtml}）</div>${badgesRow}</li>`;
+return`<li class="leg-item"><div class="leg-top"><span class="time-pill">${formatTime(leg.depTime)}発 ➔ ${formatTime(leg.arrTime)}着</span><span class="mode-pill ${leg.isHwy?"":"local"}">区間${leg.index}（${leg.isHwy?"高速":"下道"}${roadTagHtml}）</span><strong>${escapeHtml(leg.from)} ➔ ${escapeHtml(leg.to)}</strong></div><div style="color:var(--text-muted); font-size:12px; font-weight:700;">（${leg.distanceKm.toFixed(1)}km / 移動${formatDuration(leg.durationMin)} / ${etcHtml}）</div>${badgesRow}</li>`;
 }).join("");
 document.getElementById("naviSectionTitle").textContent=`▼ ${labelName} 区間別ナビ開始（全${target.legs.length}区間）`;
 let naviHtml=target.legs.map((leg)=>`<a class="btn-navi" href="${buildGoogleMapsDirUrl(leg.from,leg.to,[],!leg.isHwy)}" target="_blank" rel="noopener">区間${leg.index} を開始（${escapeHtml(leg.from)} ➔ ${escapeHtml(leg.to)}）</a>`).join("");
