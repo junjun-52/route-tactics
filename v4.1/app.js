@@ -2,7 +2,7 @@
 const svgIcon=`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512"><rect width="512" height="512" rx="112" fill="#0f172a"/><path d="M120 370 L210 150 L295 290 L392 135" fill="none" stroke="#f97316" stroke-width="38" stroke-linecap="round" stroke-linejoin="round"/><circle cx="120" cy="370" r="24" fill="#38bdf8"/><circle cx="392" cy="135" r="26" fill="#22c55e"/></svg>`;
 const iconUrl="data:image/svg+xml;charset=utf-8,"+encodeURIComponent(svgIcon);
 const touchEl=document.getElementById("appleTouchIcon");if(touchEl)touchEl.href=iconUrl;
-const manifest={name:"ROUTE TACTICS V4.20",short_name:"ROUTE TACTICS",start_url:"./",display:"standalone",background_color:"#0f172a",theme_color:"#0f172a",icons:[{src:iconUrl,sizes:"512x512",type:"image/svg+xml"}]};
+const manifest={name:"ROUTE TACTICS V4.21",short_name:"ROUTE TACTICS",start_url:"./",display:"standalone",background_color:"#0f172a",theme_color:"#0f172a",icons:[{src:iconUrl,sizes:"512x512",type:"image/svg+xml"}]};
 const manifestEl=document.getElementById("pwaManifest");if(manifestEl)manifestEl.href="data:application/manifest+json;charset=utf-8,"+encodeURIComponent(JSON.stringify(manifest));
 })();
 const STORAGE_KEY="route_tactics_v413";
@@ -134,21 +134,24 @@ if(route.travelAdvisory&&route.travelAdvisory.tollInfo&&Array.isArray(route.trav
 const jpy=route.travelAdvisory.tollInfo.estimatedPrice.find((p)=>p.currencyCode==="JPY");
 if(jpy)googleToll=Number(jpy.units||0)+Math.round((jpy.nanos||0)/1e9);
 }
-const stepInfo=isHighway?analyzeStepsForTollAndUrban(leg.steps||[],distMeters/1000,googleToll):{hasTollRoad:false,hasUrbanExpressway:false,estHwyKm:0};
-return{distanceKm:distMeters/1000,highwayKm:stepInfo.estHwyKm,hasTollRoad:stepInfo.hasTollRoad,hasUrbanExpressway:stepInfo.hasUrbanExpressway,durationMin:Math.max(1,Math.round(durationSec/60)),encodedPolyline:route.polyline?route.polyline.encodedPolyline:"",startLatLng:leg.startLocation&&leg.startLocation.latLng?leg.startLocation.latLng:null,endLatLng:leg.endLocation&&leg.endLocation.latLng?leg.endLocation.latLng:null,googleToll};
+const stepInfo=isHighway?analyzeStepsForTollAndUrban(leg.steps||[],distMeters/1000,googleToll):{hasTollRoad:false,urbanRatio:0,estHwyKm:0};
+return{distanceKm:distMeters/1000,highwayKm:stepInfo.estHwyKm,hasTollRoad:stepInfo.hasTollRoad,urbanRatio:stepInfo.urbanRatio,durationMin:Math.max(1,Math.round(durationSec/60)),encodedPolyline:route.polyline?route.polyline.encodedPolyline:"",startLatLng:leg.startLocation&&leg.startLocation.latLng?leg.startLocation.latLng:null,endLatLng:leg.endLocation&&leg.endLocation.latLng?leg.endLocation.latLng:null,googleToll};
 }
 function analyzeStepsForTollAndUrban(steps,totalKm,googleToll){
 const urbanRegex=/(名古屋高速|首都高速|阪神高速|福岡高速|北九州高速|広島高速|名二環|名古屋第二環状|都市高速)/;
 const hwyBoardRegex=/(高速|自動車道|有料道路|新東名|新名神|東名|名神|中央道|北陸道|東海北陸|伊勢湾岸|名二環|圏央道|外環|京葉道路|第三京浜|横浜新道|関越道|東北道|常磐道|上信越|長野道|山陽道|中国道|九州道|沖縄道)/;
-let hasUrban=false,hwyStepMeters=0;
+let urbanMeters=0,hwyStepMeters=0;
 for(const s of steps){
-const inst=(s.navigationInstruction&&s.navigationInstruction.instructions)||"";
-if(urbanRegex.test(inst))hasUrban=true;
-if(hwyBoardRegex.test(inst)&&!/(方面|入口|ランプ)/.test(inst)){hwyStepMeters+=(s.distanceMeters||0);}
+const inst=(s.navigationInstruction&&s.navigationInstruction.instructions)||"",m=s.distanceMeters||0;
+if(!/(方面|入口|ランプ)/.test(inst)){
+if(urbanRegex.test(inst)){urbanMeters+=m;hwyStepMeters+=m;}
+else if(hwyBoardRegex.test(inst)){hwyStepMeters+=m;}
+}
 }
 const hasTollRoad=googleToll>0||hwyStepMeters>=1500;
 const estHwyKm=hasTollRoad?Math.max(Math.round((hwyStepMeters/1000)*10)/10,Math.round(totalKm*0.65*10)/10):0;
-return{hasTollRoad,hasUrbanExpressway:hasUrban,estHwyKm:Math.min(totalKm,estHwyKm)};
+const urbanRatio=hwyStepMeters>0?Math.min(0.85,urbanMeters/hwyStepMeters):0;
+return{hasTollRoad,urbanRatio,estHwyKm:Math.min(totalKm,estHwyKm)};
 }
 function buildWaypointPayload(text){
 const m=text.match(/^\s*(-?\d+(?:\.\d+)?)\s*,\s*(-?\d+(?:\.\d+)?)\s*$/);
@@ -165,9 +168,8 @@ if(baseNormal<=0)return{normalToll:0,finalToll:0,discountLabel:"",actuallyHwy:fa
 const isMidnight=opts.useMidnight?checkMidnightOverlap(depDateObj,arrDateObj):false,isHoliday=opts.useHoliday;
 let discountLabel="",finalToll=baseNormal;
 if(isHoliday||isMidnight){
-let urbanNonDisc=0;
-if(opts.excludeUrban&&legData.hasUrbanExpressway){urbanNonDisc=Math.min(baseNormal,780);}
-const nexcoDiscTarget=Math.max(0,baseNormal-urbanNonDisc);
+const nonDiscRatio=opts.excludeUrban?(legData.urbanRatio||0):0;
+const nexcoDiscTarget=baseNormal*(1-nonDiscRatio),urbanNonDisc=baseNormal*nonDiscRatio;
 finalToll=Math.round((nexcoDiscTarget*0.7+urbanNonDisc)/10)*10;
 discountLabel=isHoliday&&isMidnight?"休日・深夜割引適用":isHoliday?"休日割引適用":"深夜割引適用";
 }
