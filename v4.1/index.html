@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
-  <title>ROUTE TACTICS V4.10 | ルート・タクティクス</title>
+  <title>ROUTE TACTICS V4.11 | ルート・タクティクス</title>
 
   <meta name="apple-mobile-web-app-capable" content="yes" />
   <meta name="mobile-web-app-capable" content="yes" />
@@ -186,7 +186,12 @@
 
     .detail-box {
       background: #f8fafc; border: 1px solid var(--border); border-radius: 8px;
-      padding: 12px; margin-top: 12px; font-size: 13px; line-height: 1.7;
+      padding: 12px; margin-top: 12px; font-size: 13px; line-height: 1.8;
+    }
+    .leg-time-pill {
+      display: inline-block; background: #e0f2fe; color: #0369a1;
+      font-weight: 800; font-size: 12px; padding: 1px 7px; border-radius: 5px;
+      margin-right: 4px;
     }
     .navi-btn {
       display: block; width: 100%; text-align: center; padding: 11px; border-radius: 8px;
@@ -204,9 +209,9 @@
         <div class="brand-title">
           <div class="brand-bar"></div>
           ROUTE TACTICS
-          <span class="ver-pill">V4.10 PWA</span>
+          <span class="ver-pill">V4.11 PWA</span>
         </div>
-        <div class="brand-sub">ルート・タクティクス｜DIRECT POLYLINE RENDERING, NEXCO TOLL ENGINE &amp; 5-WAYPOINT</div>
+        <div class="brand-sub">ルート・タクティクス｜LEG TIMETABLE, POLYLINE RENDERING, NEXCO TOLL &amp; 5-WAYPOINT</div>
       </div>
       <div class="user-area">
         <span class="user-badge" id="user-display">👤 JUN</span>
@@ -439,7 +444,7 @@
 
       <div class="grid-3" id="cards-grid"></div>
 
-      <!-- Googleマップ埋め込み表示（Routes APIポリライン直接描画） -->
+      <!-- Googleマップ埋め込み表示 -->
       <div class="card" style="margin-top: 16px;">
         <div class="sec-header">
           <div class="sec-title">🗺️ ルート＆リアルタイム渋滞マップ <span>全経由地・区間色分け表示</span></div>
@@ -465,7 +470,7 @@
       <!-- 有料区間詳細・ナビ開始 -->
       <div class="card" style="margin-top: 14px;">
         <div class="sec-header">
-          <div class="sec-title">🛣️ 区間別内訳 ＆ カーナビ連携</div>
+          <div class="sec-title">🛣️ 区間別タイムスケジュール・料金内訳 ＆ カーナビ連携</div>
         </div>
         <div id="toll-detail-text" class="detail-box"></div>
 
@@ -797,14 +802,14 @@
       gmaps: document.getElementById('gmaps-key').value,
       tomtom: document.getElementById('tomtom-key').value
     };
-    localStorage.setItem('route_tactics_v410', JSON.stringify(obj));
+    localStorage.setItem('route_tactics_v411', JSON.stringify(obj));
     renderPlaceChips();
     renderWaypointsUI();
     if (!silent) alert('設定（燃費・登録地・よく使うIC・APIキー）を端末に保存しました。');
   }
 
   function loadAllSettings() {
-    const raw = localStorage.getItem('route_tactics_v410') || localStorage.getItem('route_tactics_v49') || localStorage.getItem('route_tactics_v47');
+    const raw = localStorage.getItem('route_tactics_v411') || localStorage.getItem('route_tactics_v410') || localStorage.getItem('route_tactics_v49');
     if (!raw) return;
     try {
       const obj = JSON.parse(raw);
@@ -835,9 +840,6 @@
     return Math.round(raw / 10) * 10;
   }
 
-  // ==========================================
-  // Google Encoded Polyline デコーダー（Directions API不要で線を描画）
-  // ==========================================
   function decodeEncodedPolyline(encoded) {
     if (!encoded) return [];
     let index = 0, len = encoded.length;
@@ -867,9 +869,6 @@
     return path;
   }
 
-  // ==========================================
-  // メイン比較実行（ポリライン座標も同時取得）
-  // ==========================================
   async function runComparison() {
     syncWaypointsFromDom();
     const origin = document.getElementById('origin-input').value.trim();
@@ -1109,9 +1108,6 @@
     return { icon: '☁️', label: '曇り' };
   }
 
-  // ==========================================
-  // Googleマップ埋め込み表示（Routes APIポリライン直接描画）
-  // ==========================================
   function renderEmbeddedMap(apiKey, origin, activeWps, dest) {
     const canvas = document.getElementById('google-map-canvas');
     const note = document.getElementById('map-mode-note');
@@ -1183,7 +1179,6 @@
   function drawSelectedRouteOnMap() {
     if (!gMapInstance || !cachedRoutes) return;
 
-    // 既存の線とピンをクリア
     activePolylines.forEach(p => p.setMap(null));
     activeMarkers.forEach(m => m.setMap(null));
     activePolylines = [];
@@ -1205,7 +1200,6 @@
 
       coords.forEach(pt => bounds.extend(pt));
 
-      // 高速区間は濃い青(#2563eb)、下道区間はオレンジ(#f97316)で色分け描画
       const lineColor = leg.isHw ? '#2563eb' : '#f97316';
       const poly = new google.maps.Polyline({
         path: coords,
@@ -1217,7 +1211,6 @@
       });
       activePolylines.push(poly);
 
-      // 各地点のマーカーピン配置
       if (idx === 0) {
         activeMarkers.push(new google.maps.Marker({
           position: coords[0],
@@ -1252,6 +1245,30 @@
       return Math.round((urbanBase + nexcoPart * 0.7) / 10) * 10;
     }
     return Math.round((rawToll * 0.7) / 10) * 10;
+  }
+
+  // 分を HH:MM 文字列に変換するヘルパー
+  function formatClockMin(totalMin) {
+    const w = ((totalMin % 1440) + 1440) % 1440;
+    return `${String(Math.floor(w / 60)).padStart(2, '0')}:${String(w % 60).padStart(2, '0')}`;
+  }
+
+  // 各区間の出発・到着時刻配列を計算（出発指定・到着逆算の両対応）
+  function computeLegSchedules(legs) {
+    const mode = document.getElementById('time-mode').value;
+    const t = document.getElementById('drive-time').value || '09:00';
+    const [hh, mm] = t.split(':').map(Number);
+    const anchorMin = hh * 60 + mm;
+
+    const totalMin = legs.reduce((sum, l) => sum + l.min, 0);
+    let cursorMin = mode === 'arrive' ? (anchorMin - totalMin) : anchorMin;
+
+    return legs.map(leg => {
+      const startStr = formatClockMin(cursorMin);
+      cursorMin += leg.min;
+      const endStr = formatClockMin(cursorMin);
+      return { startStr, endStr };
+    });
   }
 
   function recalcIfReady() {
@@ -1321,12 +1338,16 @@
 
     const hwItem = items.find(i => i.id === 'hw');
     const mixItem = items.find(i => i.id === 'mix');
+    const legSchedules = computeLegSchedules(cachedRoutes.mix.legs);
+
     let detailHtml = `<strong>【全高速ルート】</strong> 通常ETC: ${hwItem.baseToll.toLocaleString()}円 ➔ <strong>適用後: ${hwItem.etcCost.toLocaleString()}円</strong><br>`;
     detailHtml += `<strong>【ミックスルート（全${cachedRoutes.mix.legs.length}区間合計）】</strong> 通常ETC: ${mixItem.baseToll.toLocaleString()}円 ➔ <strong>適用後: ${mixItem.etcCost.toLocaleString()}円</strong>`;
     detailHtml += `<hr style="border:none; border-top:1px dashed #cbd5e1; margin:8px 0;">`;
+
     cachedRoutes.mix.legs.forEach((leg, i) => {
       const legToll = useNexcoFormula ? leg.nexcoToll : leg.resolvedApiToll;
-      detailHtml += `・<strong>区間${i + 1}（${leg.isHw ? '高速' : '下道'}）</strong>: ${escapeHtml(leg.fromRaw)} ➔ ${escapeHtml(leg.toRaw)} （${leg.distKm}km / ${fmtMin(leg.min)} / 通常ETC ${legToll.toLocaleString()}円）<br>`;
+      const sched = legSchedules[i];
+      detailHtml += `・<span class="leg-time-pill">${sched.startStr}発 ➔ ${sched.endStr}着</span> <strong>区間${i + 1}（${leg.isHw ? '高速' : '下道'}）</strong>: ${escapeHtml(leg.fromRaw)} ➔ ${escapeHtml(leg.toRaw)} （${leg.distKm}km / ${fmtMin(leg.min)} / 通常ETC ${legToll.toLocaleString()}円）<br>`;
     });
     document.getElementById('toll-detail-text').innerHTML = detailHtml;
   }
@@ -1336,13 +1357,9 @@
     const t = document.getElementById('drive-time').value || '09:00';
     const [hh, mm] = t.split(':').map(Number);
     const base = hh * 60 + mm;
-    const fmt = m => {
-      const w = ((m % 1440) + 1440) % 1440;
-      return `${String(Math.floor(w / 60)).padStart(2, '0')}:${String(w % 60).padStart(2, '0')}`;
-    };
     return mode === 'arrive'
-      ? `${fmt(base - durationMin)}発 ➔ ${fmt(base)}着`
-      : `${fmt(base)}発 ➔ ${fmt(base + durationMin)}着`;
+      ? `${formatClockMin(base - durationMin)}発 ➔ ${formatClockMin(base)}着`
+      : `${formatClockMin(base)}発 ➔ ${formatClockMin(base + durationMin)}着`;
   }
 
   function fmtMin(m) {
