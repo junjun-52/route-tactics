@@ -3,1598 +3,2373 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
-  <title>ROUTE TACTICS V4.13 | ルート・タクティクス</title>
+  <title>ROUTE TACTICS V4.14 | ルート・タクティクス</title>
 
+  <!-- iPhone Safari ホーム画面追加（PWAフルスクリーン）設定 -->
   <meta name="apple-mobile-web-app-capable" content="yes" />
-  <meta name="mobile-web-app-capable" content="yes" />
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
   <meta name="apple-mobile-web-app-title" content="ROUTE TACTICS" />
-  <meta name="theme-color" content="#1e293b" />
+  <meta name="theme-color" content="#0f172a" />
+  <link rel="apple-touch-icon" id="appleTouchIcon" href="" />
+  <link rel="manifest" id="pwaManifest" href="" />
 
-  <link rel="apple-touch-icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 180 180'%3E%3Crect width='180' height='180' rx='36' fill='%231e293b'/%3E%3Crect x='22' y='28' width='12' height='46' rx='4' fill='%23f97316'/%3E%3Ctext x='44' y='52' fill='%23ffffff' font-family='sans-serif' font-weight='900' font-size='24'%3EROUTE%3C/text%3E%3Ctext x='44' y='74' fill='%23f97316' font-family='sans-serif' font-weight='900' font-size='20'%3ETACTICS%3C/text%3E%3Cpath d='M36 142 C60 142, 70 102, 102 102 L144 102' stroke='%2338bdf8' stroke-width='10' fill='none' stroke-linecap='round'/%3E%3Ccircle cx='36' cy='142' r='10' fill='%2322c55e'/%3E%3Ccircle cx='144' cy='102' r='10' fill='%23f97316'/%3E%3C/svg%3E" />
-  <link id="dynamic-manifest" rel="manifest" />
+  <!-- 日本の祝日判定ライブラリ -->
+  <script src="https://cdn.jsdelivr.net/npm/@holiday-jp/holiday_jp@2.4.1/release/holiday_jp.min.js"></script>
 
-  <script src="https://cdn.jsdelivr.net/npm/@holiday-jp/holiday_jp@2.4.5/release/holiday_jp.min.js"></script>
   <style>
     :root {
       --bg: #f1f5f9;
-      --header-bg: #1e293b;
-      --card: #ffffff;
-      --border: #e2e8f0;
+      --surface: #ffffff;
+      --surface-sub: #f8fafc;
       --text: #0f172a;
-      --muted: #64748b;
+      --text-muted: #64748b;
+      --border: #e2e8f0;
+      --primary: #2563eb;
+      --primary-hover: #1d4ed8;
       --accent: #f97316;
-      --accent-dark: #ea580c;
-      --navy: #1e293b;
-      --green: #16a34a;
-      --green-bg: #dcfce7;
-      --blue: #0284c7;
-      --blue-bg: #e0f2fe;
-      --amber: #d97706;
-      --amber-bg: #fef3c7;
-      --red: #dc2626;
+      --accent-soft: #fff7ed;
+      --success: #16a34a;
+      --success-soft: #f0fdf4;
+      --warning: #d97706;
+      --warning-soft: #fffbeb;
+      --danger: #dc2626;
+      --navy: #0f172a;
+      --radius: 14px;
+      --shadow: 0 4px 16px rgba(15, 23, 42, 0.06);
     }
-    * { box-sizing: border-box; font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Hiragino Sans", "Noto Sans JP", sans-serif; }
-    body {
-      margin: 0; background: var(--bg); color: var(--text); font-size: 14px; line-height: 1.5;
-      padding-bottom: env(safe-area-inset-bottom);
+
+    * {
+      box-sizing: border-box;
       -webkit-tap-highlight-color: transparent;
     }
-    
-    .top-bar {
-      background: var(--header-bg); color: #fff;
-      padding: calc(12px + env(safe-area-inset-top)) 16px 12px;
-      border-bottom: 3px solid var(--accent);
-      position: sticky; top: 0; z-index: 100;
-    }
-    .top-bar-inner {
-      max-width: 980px; margin: 0 auto; display: flex;
-      justify-content: space-between; align-items: center;
-    }
-    .brand-title { display: flex; align-items: center; gap: 8px; font-size: 18px; font-weight: 900; letter-spacing: 0.04em; }
-    .brand-bar { width: 5px; height: 22px; background: var(--accent); border-radius: 2px; }
-    .ver-pill { background: var(--accent); color: #fff; font-size: 11px; padding: 2px 7px; border-radius: 4px; font-weight: 800; }
-    .brand-sub { font-size: 10px; color: #94a3b8; letter-spacing: 0.06em; margin-top: 2px; }
-    .user-area { display: flex; align-items: center; gap: 6px; }
-    .user-badge { background: #334155; padding: 5px 10px; border-radius: 6px; font-size: 12px; font-weight: 700; }
-    .btn-orange-sm { background: var(--accent); color: #fff; border: none; padding: 5px 10px; border-radius: 6px; font-size: 12px; font-weight: 700; cursor: pointer; }
 
-    .container { max-width: 980px; margin: 16px auto; padding: 0 12px 48px; }
+    body {
+      margin: 0;
+      font-family: -apple-system, BlinkMacSystemFont, "Hiragino Kaku Gothic ProN", "Hiragino Sans", Meiryo, sans-serif;
+      background: var(--bg);
+      color: var(--text);
+      line-height: 1.5;
+      padding-bottom: calc(36px + env(safe-area-inset-bottom));
+    }
+
+    /* ヘッダー */
+    .app-header {
+      background: var(--navy);
+      color: #fff;
+      padding: calc(14px + env(safe-area-inset-top)) 16px 14px;
+      position: sticky;
+      top: 0;
+      z-index: 100;
+      box-shadow: 0 2px 10px rgba(0, 0, 0, 0.2);
+    }
+    .header-inner {
+      max-width: 960px;
+      margin: 0 auto;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+    }
+    .brand-area {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      min-width: 0;
+    }
+    .brand-bar {
+      width: 4px;
+      height: 30px;
+      background: var(--accent);
+      border-radius: 2px;
+      flex-shrink: 0;
+    }
+    .brand-title {
+      font-size: 17px;
+      font-weight: 800;
+      letter-spacing: 0.04em;
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      flex-wrap: wrap;
+    }
+    .version-badge {
+      background: var(--accent);
+      color: #fff;
+      font-size: 10px;
+      font-weight: 800;
+      padding: 2px 7px;
+      border-radius: 6px;
+      letter-spacing: 0.03em;
+    }
+    .brand-sub {
+      font-size: 10px;
+      color: #94a3b8;
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+    .profile-pill {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      background: rgba(255, 255, 255, 0.1);
+      border: 1px solid rgba(255, 255, 255, 0.16);
+      padding: 5px 10px;
+      border-radius: 999px;
+      font-size: 12px;
+      font-weight: 700;
+      flex-shrink: 0;
+    }
+    .profile-btn {
+      background: var(--primary);
+      color: #fff;
+      border: none;
+      border-radius: 999px;
+      padding: 3px 9px;
+      font-size: 11px;
+      font-weight: 700;
+      cursor: pointer;
+    }
+
+    /* メインコンテナ */
+    .container {
+      max-width: 960px;
+      margin: 16px auto;
+      padding: 0 12px;
+      display: flex;
+      flex-direction: column;
+      gap: 16px;
+    }
+
+    /* カード */
     .card {
-      background: var(--card); border: 1px solid var(--border); border-radius: 10px;
-      padding: 16px; margin-bottom: 16px; box-shadow: 0 1px 3px rgba(0,0,0,0.04);
+      background: var(--surface);
+      border-radius: var(--radius);
+      padding: 16px;
+      box-shadow: var(--shadow);
+      border: 1px solid var(--border);
     }
-    .sec-header {
-      display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 8px;
-      margin-bottom: 12px; padding-left: 10px; border-left: 4px solid var(--accent);
+    .section-head {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      margin-bottom: 14px;
+      padding-bottom: 10px;
+      border-bottom: 1px solid var(--border);
+      flex-wrap: wrap;
     }
-    .sec-title { font-size: 14px; font-weight: 800; color: var(--navy); }
-    .sec-title span { color: var(--muted); font-weight: 600; font-size: 12px; margin-left: 6px; }
-
-    .grid-2 { display: grid; grid-template-columns: repeat(2, 1fr); gap: 12px; }
-    .grid-3 { display: grid; grid-template-columns: repeat(3, 1fr); gap: 12px; }
-    @media (max-width: 760px) {
-      .grid-2, .grid-3 { grid-template-columns: 1fr; }
+    .section-title-wrap {
+      display: flex;
+      align-items: center;
+      gap: 8px;
     }
-
-    label { display: block; font-size: 12px; font-weight: 700; color: #475569; margin-bottom: 4px; }
-    input[type="text"], input[type="number"], input[type="date"], input[type="time"], input[type="password"], select {
-      width: 100%; padding: 10px 12px; border: 1px solid #cbd5e1; border-radius: 8px;
-      font-size: 16px;
-      background: #fff; color: var(--text); outline: none;
+    .sec-accent {
+      width: 4px;
+      height: 18px;
+      background: var(--accent);
+      border-radius: 2px;
     }
-    input:focus, select:focus { border-color: var(--accent); box-shadow: 0 0 0 2px rgba(249,115,22,0.15); }
-
-    .btn {
-      display: inline-flex; align-items: center; justify-content: center; gap: 6px;
-      padding: 10px 14px; border-radius: 8px; font-weight: 700; font-size: 13px;
-      cursor: pointer; border: 1px solid transparent; transition: 0.15s; text-decoration: none;
+    .sec-num {
+      font-size: 12px;
+      font-weight: 800;
+      color: var(--primary);
+      letter-spacing: 0.04em;
     }
-    .btn-outline { background: #fff; border-color: #cbd5e1; color: var(--navy); width: 100%; margin-top: 8px; }
-    .btn-outline:hover { background: #f8fafc; border-color: #94a3b8; }
-    .btn-navy { background: var(--navy); color: #fff; width: 100%; margin-top: 10px; padding: 12px; }
-    .btn-navy:hover { background: #0f172a; }
-    .btn-accent { background: var(--accent); color: #fff; width: 100%; padding: 14px; font-size: 15px; }
-    .btn-accent:hover { background: var(--accent-dark); }
-    .btn-chip { background: #f1f5f9; border: 1px solid #cbd5e1; color: var(--navy); padding: 6px 10px; border-radius: 6px; font-size: 12px; font-weight: 700; cursor: pointer; }
-    .btn-chip:hover { background: #e2e8f0; }
-    .btn-chip.ic-chip { background: #eff6ff; border-color: #bfdbfe; color: #1d4ed8; }
-    .btn-chip.ic-chip:hover { background: #dbeafe; }
-    .btn-chip.stay-chip { background: #fff7ed; border-color: #fed7aa; color: #c2410c; padding: 4px 8px; font-size: 11px; }
-    .btn-chip.stay-chip:hover { background: #ffedd5; }
-    .btn-chip.active { background: var(--navy); color: #fff; border-color: var(--navy); }
-    .btn-del { background: #fee2e2; color: var(--red); border: 1px solid #fecaca; padding: 4px 8px; border-radius: 6px; font-size: 11px; font-weight: 700; cursor: pointer; }
-
-    .chip-row { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 6px; }
-    .collapsible-box { display: none; background: #f8fafc; border: 1px solid var(--border); border-radius: 8px; padding: 12px; margin-top: 8px; }
-    .collapsible-box.open { display: block; }
-
-    .leg-box {
-      background: #f8fafc; border: 1px solid #cbd5e1; border-radius: 8px;
-      padding: 12px; margin-bottom: 10px;
-    }
-    .wp-card {
-      background: #fff; border: 1px solid #cbd5e1; border-left: 4px solid var(--blue);
-      border-radius: 8px; padding: 12px; margin-bottom: 10px;
-    }
-    .wp-head {
-      display: flex; justify-content: space-between; align-items: center; margin-bottom: 8px;
-    }
-    .stay-box {
-      background: #fff7ed; border: 1px solid #fed7aa; border-radius: 8px;
-      padding: 8px 10px; margin-top: 8px;
+    .sec-title {
+      font-size: 15px;
+      font-weight: 800;
+      color: var(--text);
     }
 
-    .etc-panel {
-      background: #f8fafc; border: 1px solid #cbd5e1; border-radius: 8px;
-      padding: 10px 12px; margin-top: 10px;
+    /* フォーム要素 */
+    .grid-3 {
+      display: grid;
+      grid-template-columns: repeat(3, 1fr);
+      gap: 10px;
     }
-    .etc-row { display: flex; align-items: center; justify-content: space-between; gap: 10px; padding: 4px 0; }
-    .etc-row label { margin: 0; font-size: 13px; color: var(--navy); cursor: pointer; }
-    .etc-row small { display: block; font-size: 11px; color: var(--muted); font-weight: 400; }
-    input[type="checkbox"] { width: 18px; height: 18px; accent-color: var(--accent); cursor: pointer; }
+    .grid-2 {
+      display: grid;
+      grid-template-columns: repeat(2, 1fr);
+      gap: 10px;
+    }
+    @media (max-width: 600px) {
+      .grid-3 {
+        grid-template-columns: 1fr 1fr 1fr;
+        gap: 8px;
+      }
+      .grid-2 {
+        grid-template-columns: 1fr;
+      }
+    }
 
-    .badge { display: inline-block; padding: 2px 8px; border-radius: 999px; font-size: 11px; font-weight: 800; }
-    .badge-green { background: var(--green-bg); color: var(--green); }
-    .badge-amber { background: var(--amber-bg); color: var(--amber); }
-    .badge-blue { background: var(--blue-bg); color: var(--blue); }
+    .field {
+      display: flex;
+      flex-direction: column;
+      gap: 5px;
+    }
+    .field label {
+      font-size: 12px;
+      font-weight: 700;
+      color: var(--text-muted);
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 4px;
+    }
+    input[type="text"],
+    input[type="number"],
+    input[type="date"],
+    input[type="time"],
+    input[type="password"],
+    select {
+      width: 100%;
+      padding: 10px 12px;
+      font-size: 15px;
+      font-weight: 600;
+      color: var(--text);
+      background: var(--surface-sub);
+      border: 1.5px solid var(--border);
+      border-radius: 10px;
+      outline: none;
+      transition: border-color 0.15s, background 0.15s;
+    }
+    input:focus, select:focus {
+      border-color: var(--primary);
+      background: #fff;
+    }
 
-    .note-bar {
-      margin-top: 10px; padding: 8px 10px; background: #f8fafc; border-left: 3px solid var(--navy);
-      font-size: 11px; color: #475569;
+    /* アコーディオン・ボタン */
+    .accordion-stack {
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+      margin-top: 12px;
+    }
+    .btn-outline {
+      width: 100%;
+      text-align: left;
+      background: var(--surface-sub);
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      padding: 10px 12px;
+      font-size: 13px;
+      font-weight: 700;
+      color: var(--text);
+      cursor: pointer;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+    }
+    .btn-outline:active {
+      background: #e2e8f0;
+    }
+    .drawer {
+      display: none;
+      background: var(--surface-sub);
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      padding: 12px;
+      margin-top: 4px;
+    }
+    .drawer.open {
+      display: block;
+    }
+
+    .btn-save {
+      width: 100%;
+      margin-top: 12px;
+      padding: 12px;
+      background: var(--navy);
+      color: #fff;
+      border: none;
+      border-radius: 10px;
+      font-size: 13px;
+      font-weight: 800;
+      cursor: pointer;
+    }
+    .btn-save:active {
+      opacity: 0.9;
+    }
+
+    /* チェックボックス・オプション */
+    .check-list {
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+      margin-top: 12px;
+    }
+    .check-item {
+      display: flex;
+      align-items: flex-start;
+      gap: 10px;
+      background: var(--surface-sub);
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      padding: 10px 12px;
+      cursor: pointer;
+    }
+    .check-item input[type="checkbox"] {
+      width: 18px;
+      height: 18px;
+      margin-top: 2px;
+      accent-color: var(--primary);
+      flex-shrink: 0;
+    }
+    .check-title {
+      font-size: 13px;
+      font-weight: 700;
+      color: var(--text);
+    }
+    .check-desc {
+      font-size: 11px;
+      color: var(--text-muted);
+      margin-top: 2px;
+    }
+
+    .holiday-badge {
+      font-size: 11px;
+      font-weight: 800;
+      padding: 2px 8px;
+      border-radius: 999px;
+      background: #fee2e2;
+      color: #b91c1c;
+    }
+    .holiday-badge.weekday {
+      background: #e2e8f0;
+      color: #475569;
     }
     .alert-box {
-      margin-top: 8px; padding: 8px 12px; border-radius: 6px; font-size: 12px; font-weight: 600;
-      background: var(--amber-bg); color: #92400e; border: 1px solid #fcd34d; display: none;
+      display: none;
+      margin-top: 8px;
+      padding: 9px 12px;
+      border-radius: 10px;
+      background: var(--warning-soft);
+      border: 1px solid #fcd34d;
+      color: #92400e;
+      font-size: 12px;
+      font-weight: 700;
+    }
+    .alert-box.show {
+      display: block;
     }
 
+    /* チップボタン */
+    .chip-row {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 6px;
+      margin: 4px 0;
+    }
+    .chip {
+      background: #eff6ff;
+      color: var(--primary);
+      border: 1px solid #bfdbfe;
+      border-radius: 999px;
+      padding: 4px 10px;
+      font-size: 12px;
+      font-weight: 700;
+      cursor: pointer;
+    }
+    .chip:active {
+      background: #dbeafe;
+    }
+    .chip.ic {
+      background: #fff7ed;
+      color: #c2410c;
+      border-color: #fed7aa;
+    }
+    .chip.stay {
+      background: #f1f5f9;
+      color: #334155;
+      border-color: #cbd5e1;
+    }
+
+    /* 経由地・区間ブロック */
+    .leg-mode-box {
+      background: #f8fafc;
+      border-left: 4px solid var(--primary);
+      border-top: 1px solid var(--border);
+      border-right: 1px solid var(--border);
+      border-bottom: 1px solid var(--border);
+      border-radius: 10px;
+      padding: 10px 12px;
+      margin: 10px 0;
+    }
+    .leg-mode-box.local-mode {
+      border-left-color: var(--accent);
+      background: #fffaf5;
+    }
+    .leg-mode-label {
+      font-size: 12px;
+      font-weight: 800;
+      color: var(--text);
+      margin-bottom: 6px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+    }
+
+    .wp-card {
+      background: #ffffff;
+      border: 1.5px solid #cbd5e1;
+      border-radius: 12px;
+      padding: 12px;
+      margin: 8px 0;
+      box-shadow: 0 2px 6px rgba(0, 0, 0, 0.03);
+    }
+    .wp-header {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      margin-bottom: 8px;
+      flex-wrap: wrap;
+    }
+    .wp-title {
+      font-size: 13px;
+      font-weight: 800;
+      color: var(--navy);
+    }
+    .wp-actions {
+      display: flex;
+      gap: 6px;
+    }
+    .btn-mini {
+      padding: 4px 9px;
+      font-size: 11px;
+      font-weight: 800;
+      border-radius: 8px;
+      border: 1px solid var(--border);
+      background: #f8fafc;
+      color: var(--text);
+      cursor: pointer;
+    }
+    .btn-mini.ic-fix {
+      background: #fef3c7;
+      border-color: #fcd34d;
+      color: #92400e;
+    }
+    .btn-mini.danger {
+      background: #fee2e2;
+      border-color: #fecaca;
+      color: #b91c1c;
+    }
+
+    .btn-add-wp {
+      width: 100%;
+      padding: 11px;
+      margin: 10px 0;
+      background: #eff6ff;
+      color: var(--primary);
+      border: 1.5px dashed #93c5fd;
+      border-radius: 10px;
+      font-size: 13px;
+      font-weight: 800;
+      cursor: pointer;
+    }
+    .btn-add-wp:disabled {
+      opacity: 0.5;
+      cursor: not-allowed;
+    }
+
+    .btn-run {
+      width: 100%;
+      margin-top: 14px;
+      padding: 15px;
+      background: linear-gradient(135deg, #2563eb, #1d4ed8);
+      color: #fff;
+      border: none;
+      border-radius: 12px;
+      font-size: 16px;
+      font-weight: 800;
+      cursor: pointer;
+      box-shadow: 0 4px 14px rgba(37, 99, 235, 0.35);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      gap: 8px;
+    }
+    .btn-run:disabled {
+      opacity: 0.65;
+      cursor: wait;
+    }
+
+    /* 天気バナー */
     .weather-banner {
-      display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 10px;
-      background: linear-gradient(135deg, #0f172a 0%, #1e3a8a 100%);
-      color: #fff; border-radius: 10px; padding: 12px 16px; margin-bottom: 14px;
+      display: none;
+      background: linear-gradient(135deg, #0f172a, #1e293b);
+      color: #fff;
+      border-radius: 12px;
+      padding: 14px 16px;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      flex-wrap: wrap;
     }
-    .weather-main { display: flex; align-items: center; gap: 12px; }
-    .weather-icon { font-size: 28px; line-height: 1; }
-    .weather-title { font-size: 11px; color: #93c5fd; font-weight: 700; letter-spacing: 0.04em; }
-    .weather-desc { font-size: 15px; font-weight: 800; }
-    .weather-metrics { display: flex; gap: 12px; font-size: 13px; font-weight: 700; }
-    .weather-pill { background: rgba(255,255,255,0.12); padding: 4px 10px; border-radius: 6px; }
+    .weather-banner.show {
+      display: flex;
+    }
+    .weather-left {
+      display: flex;
+      align-items: center;
+      gap: 12px;
+    }
+    .weather-icon {
+      font-size: 32px;
+      line-height: 1;
+    }
+    .weather-place {
+      font-size: 12px;
+      color: #94a3b8;
+      font-weight: 700;
+    }
+    .weather-desc {
+      font-size: 15px;
+      font-weight: 800;
+    }
+    .weather-metrics {
+      display: flex;
+      gap: 12px;
+      font-size: 13px;
+      font-weight: 800;
+    }
+    .weather-pill {
+      background: rgba(255, 255, 255, 0.12);
+      padding: 5px 10px;
+      border-radius: 8px;
+    }
 
-    .res-card {
-      background: #fff; border: 1px solid var(--border); border-radius: 10px;
-      padding: 14px; position: relative; display: flex; flex-direction: column; justify-content: space-between;
+    /* 3ルート比較カード */
+    .strategy-grid {
+      display: grid;
+      grid-template-columns: repeat(3, 1fr);
+      gap: 12px;
     }
-    .res-card.winner { border: 2px solid var(--green); box-shadow: 0 4px 12px rgba(22,163,74,0.1); }
-    .winner-tag {
-      position: absolute; top: -11px; right: 12px; background: var(--green); color: #fff;
-      font-size: 11px; font-weight: 800; padding: 2px 10px; border-radius: 999px;
+    @media (max-width: 820px) {
+      .strategy-grid {
+        grid-template-columns: 1fr;
+      }
     }
-    .res-title { font-size: 16px; font-weight: 900; color: var(--navy); }
-    .res-time { font-size: 13px; font-weight: 700; color: var(--blue); margin: 2px 0 6px; }
-    .res-table { width: 100%; border-collapse: collapse; margin: 8px 0; font-size: 13px; }
-    .res-table td { padding: 5px 0; border-bottom: 1px solid #f1f5f9; }
-    .res-table td:last-child { text-align: right; font-weight: 700; }
-    .res-total {
-      margin-top: 8px; padding-top: 8px; border-top: 2px solid #f1f5f9;
-      text-align: right; font-size: 22px; font-weight: 900; color: var(--accent);
+    .strat-card {
+      background: #fff;
+      border: 2px solid var(--border);
+      border-radius: 14px;
+      padding: 14px;
+      display: flex;
+      flex-direction: column;
+      justify-content: space-between;
+      position: relative;
     }
-    .res-total small { display: block; font-size: 11px; color: var(--muted); font-weight: 500; }
+    .strat-card.best {
+      border-color: var(--accent);
+      background: #fffaf5;
+    }
+    .best-badge {
+      position: absolute;
+      top: -11px;
+      right: 12px;
+      background: var(--accent);
+      color: #fff;
+      font-size: 11px;
+      font-weight: 800;
+      padding: 2px 10px;
+      border-radius: 999px;
+      box-shadow: 0 2px 6px rgba(249, 115, 22, 0.35);
+    }
+    .strat-name {
+      font-size: 15px;
+      font-weight: 800;
+      color: var(--navy);
+      margin-bottom: 4px;
+    }
+    .strat-time-range {
+      font-size: 13px;
+      font-weight: 800;
+      color: var(--primary);
+      margin-bottom: 4px;
+    }
+    .strat-tag {
+      display: inline-block;
+      font-size: 11px;
+      font-weight: 700;
+      background: #e2e8f0;
+      color: #334155;
+      padding: 2px 8px;
+      border-radius: 6px;
+      margin-bottom: 10px;
+    }
+    .strat-table {
+      width: 100%;
+      border-collapse: collapse;
+      font-size: 12px;
+      margin-bottom: 10px;
+    }
+    .strat-table td {
+      padding: 5px 0;
+      border-bottom: 1px dashed var(--border);
+    }
+    .strat-table td:first-child {
+      color: var(--text-muted);
+      font-weight: 700;
+    }
+    .strat-table td:last-child {
+      text-align: right;
+      font-weight: 800;
+    }
+    .strat-total-box {
+      background: var(--navy);
+      color: #fff;
+      border-radius: 10px;
+      padding: 10px 12px;
+      display: flex;
+      align-items: baseline;
+      justify-content: space-between;
+      flex-wrap: wrap;
+      gap: 4px;
+    }
+    .strat-total-price {
+      font-size: 19px;
+      font-weight: 900;
+    }
+    .strat-total-sub {
+      font-size: 11px;
+      color: #cbd5e1;
+    }
 
-    .map-toolbar {
-      display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap;
-      gap: 8px; margin-bottom: 10px;
+    /* マップ */
+    .map-controls {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 6px;
+      margin-bottom: 10px;
     }
-    .map-frame-box {
-      width: 100%; height: 380px; border-radius: 8px; overflow: hidden;
-      border: 1px solid #cbd5e1; background: #e2e8f0; position: relative;
+    .map-btn {
+      padding: 6px 11px;
+      font-size: 12px;
+      font-weight: 800;
+      border-radius: 8px;
+      border: 1.5px solid var(--border);
+      background: #f8fafc;
+      color: var(--text);
+      cursor: pointer;
     }
-    #google-map-canvas { width: 100%; height: 100%; }
+    .map-btn.active {
+      background: var(--navy);
+      color: #fff;
+      border-color: var(--navy);
+    }
+    #map {
+      width: 100%;
+      height: 360px;
+      border-radius: 12px;
+      border: 1px solid var(--border);
+      background: #e2e8f0;
+    }
 
-    .detail-box {
-      background: #f8fafc; border: 1px solid var(--border); border-radius: 8px;
-      padding: 12px; margin-top: 8px; font-size: 13px; line-height: 1.95;
+    /* 区間別タイムスケジュール */
+    .tab-group {
+      display: flex;
+      gap: 6px;
     }
-    .leg-time-pill {
-      display: inline-block; background: #e0f2fe; color: #0369a1;
-      font-weight: 800; font-size: 12px; padding: 1px 7px; border-radius: 5px;
-      margin-right: 4px;
+    .tab-btn {
+      padding: 6px 12px;
+      font-size: 12px;
+      font-weight: 800;
+      border-radius: 8px;
+      border: 1px solid var(--border);
+      background: #f1f5f9;
+      color: var(--text);
+      cursor: pointer;
     }
-    .leg-etc-disc {
-      color: var(--green); font-weight: 800;
+    .tab-btn.active {
+      background: var(--navy);
+      color: #fff;
+      border-color: var(--navy);
     }
-    .leg-etc-orig {
-      color: var(--muted); font-size: 11px; text-decoration: line-through; margin-left: 3px;
+
+    .leg-timeline {
+      list-style: none;
+      padding: 0;
+      margin: 12px 0;
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+    }
+    .leg-item {
+      background: var(--surface-sub);
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      padding: 10px 12px;
+      font-size: 13px;
+    }
+    .leg-top {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 6px;
+      margin-bottom: 4px;
+    }
+    .time-pill {
+      background: #dbeafe;
+      color: #1e40af;
+      font-weight: 800;
+      font-size: 12px;
+      padding: 2px 8px;
+      border-radius: 6px;
+    }
+    .mode-pill {
+      font-size: 11px;
+      font-weight: 800;
+      padding: 2px 7px;
+      border-radius: 6px;
+      background: #e0e7ff;
+      color: #3730a3;
+    }
+    .mode-pill.local {
+      background: #ffedd5;
+      color: #9a3412;
     }
     .stay-pill {
-      display: inline-block; background: #ffedd5; color: #c2410c;
-      font-weight: 800; font-size: 11px; padding: 1px 7px; border-radius: 5px;
+      display: inline-block;
+      margin-top: 6px;
+      background: #fef3c7;
+      color: #92400e;
+      border: 1px solid #fde68a;
+      font-size: 12px;
+      font-weight: 800;
+      padding: 2px 9px;
+      border-radius: 6px;
+    }
+
+    /* 区間別到着地天気バッジ */
+    .leg-weather-pill {
+      display: inline-flex;
+      align-items: center;
+      gap: 5px;
+      margin-top: 6px;
       margin-left: 4px;
+      background: #e0f2fe;
+      color: #0369a1;
+      border: 1px solid #bae6fd;
+      font-size: 12px;
+      font-weight: 800;
+      padding: 2px 9px;
+      border-radius: 6px;
     }
-    .navi-btn {
-      display: block; width: 100%; text-align: center; padding: 11px; border-radius: 8px;
-      font-weight: 800; font-size: 13px; text-decoration: none; margin-top: 8px;
+
+    .etc-disc {
+      color: var(--success);
+      font-weight: 800;
     }
-    .navi-gmap { background: #2563eb; color: #fff; }
-    .navi-sub { background: #334155; color: #fff; }
+    .etc-orig {
+      color: var(--text-muted);
+      text-decoration: line-through;
+      font-size: 12px;
+    }
+
+    /* ナビリンクボタン */
+    .navi-grid {
+      display: grid;
+      grid-template-columns: repeat(2, 1fr);
+      gap: 8px;
+      margin-top: 8px;
+    }
+    @media (max-width: 600px) {
+      .navi-grid {
+        grid-template-columns: 1fr;
+      }
+    }
+    .btn-navi {
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      text-align: center;
+      padding: 11px 12px;
+      background: var(--primary);
+      color: #fff;
+      text-decoration: none;
+      border-radius: 10px;
+      font-size: 13px;
+      font-weight: 800;
+    }
+    .btn-navi.dark {
+      background: var(--navy);
+    }
+    .btn-navi.full {
+      grid-column: 1 / -1;
+      background: #0284c7;
+    }
+
+    .muted-note {
+      font-size: 11px;
+      color: var(--text-muted);
+      margin-top: 6px;
+    }
+    .status-toast {
+      position: fixed;
+      bottom: calc(16px + env(safe-area-inset-bottom));
+      left: 50%;
+      transform: translateX(-50%);
+      background: rgba(15, 23, 42, 0.94);
+      color: #fff;
+      padding: 10px 18px;
+      border-radius: 999px;
+      font-size: 13px;
+      font-weight: 700;
+      z-index: 999;
+      opacity: 0;
+      pointer-events: none;
+      transition: opacity 0.2s;
+      white-space: nowrap;
+    }
+    .status-toast.show {
+      opacity: 1;
+    }
   </style>
 </head>
 <body>
 
-  <div class="top-bar">
-    <div class="top-bar-inner">
-      <div>
-        <div class="brand-title">
-          <div class="brand-bar"></div>
-          ROUTE TACTICS
-          <span class="ver-pill">V4.13 PWA</span>
+  <!-- ヘッダー -->
+  <header class="app-header">
+    <div class="header-inner">
+      <div class="brand-area">
+        <div class="brand-bar"></div>
+        <div>
+          <div class="brand-title">
+            ROUTE TACTICS <span class="version-badge">V4.14 PWA</span>
+          </div>
+          <div class="brand-sub">ルート・タクティクス｜SCHEDULE-SYNCED LEG ETC DISCOUNT, STAY-TIME, LEG WEATHER &amp; POLYLINE</div>
         </div>
-        <div class="brand-sub">ルート・タクティクス｜SCHEDULE-SYNCED LEG ETC DISCOUNT, STAY-TIME &amp; POLYLINE</div>
       </div>
-      <div class="user-area">
-        <span class="user-badge" id="user-display">👤 JUN</span>
-        <button type="button" class="btn-orange-sm" onclick="changeUserName()">名前・切替</button>
+      <div class="profile-pill">
+        <span>👤 <span id="profileNameDisplay">JUN</span></span>
+        <button type="button" class="profile-btn" onclick="switchProfile()">名前・切替</button>
       </div>
     </div>
-  </div>
+  </header>
 
-  <div class="container">
+  <main class="container">
 
     <!-- 01 / VEHICLE & PLACES -->
-    <div class="card">
-      <div class="sec-header">
-        <div class="sec-title">01 / VEHICLE &amp; PLACES <span>車両・登録地・よく使うIC・API設定</span></div>
+    <section class="card">
+      <div class="section-head">
+        <div class="section-title-wrap">
+          <div class="sec-accent"></div>
+          <span class="sec-num">01 / VEHICLE &amp; PLACES</span>
+          <span class="sec-title">車両・登録地・よく使うIC・API設定</span>
+        </div>
       </div>
 
       <div class="grid-3">
+        <div class="field">
+          <label for="fuelEfficiency">燃費 (km/L)</label>
+          <input type="number" id="fuelEfficiency" step="0.1" min="1" value="14.0" />
+        </div>
+        <div class="field">
+          <label for="gasPrice">ガソリン単価 (円/L)</label>
+          <input type="number" id="gasPrice" step="1" min="50" value="160" />
+        </div>
+        <div class="field">
+          <label for="splitCount">割り勘人数 (人)</label>
+          <input type="number" id="splitCount" step="1" min="1" max="20" value="1" />
+        </div>
+      </div>
+
+      <div class="accordion-stack">
         <div>
-          <label>燃費 (km/L)</label>
-          <input type="number" id="fuel-eff" value="14.0" step="0.1" onchange="recalcIfReady()" />
+          <button type="button" class="btn-outline" onclick="toggleDrawer('drawerPlaces')">
+            <span>📍 自宅（ホーム）・登録地（5ヶ所）を編集する</span>
+            <span>▼</span>
+          </button>
+          <div id="drawerPlaces" class="drawer">
+            <div class="field" style="margin-bottom:8px;">
+              <label>🏠 自宅（ホーム）住所・名称</label>
+              <input type="text" id="homeAddress" placeholder="例: 愛知県稲沢市..." />
+            </div>
+            <div class="grid-2" id="savedPlacesInputs"></div>
+          </div>
         </div>
+
         <div>
-          <label>ガソリン単価 (円/L)</label>
-          <input type="number" id="gas-price" value="160" step="1" onchange="recalcIfReady()" />
+          <button type="button" class="btn-outline" onclick="toggleDrawer('drawerIcs')">
+            <span>🛣️ よく使うIC（5ヶ所）を編集する（経由地ワンタップ用）</span>
+            <span>▼</span>
+          </button>
+          <div id="drawerIcs" class="drawer">
+            <div class="grid-2" id="savedIcsInputs"></div>
+          </div>
         </div>
+
         <div>
-          <label>割り勘人数 (人)</label>
-          <input type="number" id="split-num" value="1" min="1" max="10" onchange="recalcIfReady()" />
-        </div>
-      </div>
-
-      <button type="button" class="btn btn-outline" onclick="toggleBox('places-box')">
-        📍 自宅（ホーム）・登録地（5ヶ所）を編集する
-      </button>
-      <div id="places-box" class="collapsible-box">
-        <div class="grid-2">
-          <div>
-            <label>🏠 自宅（ホーム）</label>
-            <input type="text" id="place-home" value="愛知県稲沢市" />
-          </div>
-          <div>
-            <label>📌 登録地 1</label>
-            <input type="text" id="place-1" value="エントリオ" />
-          </div>
-          <div>
-            <label>📌 登録地 2</label>
-            <input type="text" id="place-2" value="mozoワンダーシティ" />
-          </div>
-          <div>
-            <label>📌 登録地 3</label>
-            <input type="text" id="place-3" value="イオンモール名古屋茶屋" />
-          </div>
-          <div>
-            <label>📌 登録地 4</label>
-            <input type="text" id="place-4" value="中部国際空港 セントレア" />
-          </div>
-          <div>
-            <label>📌 登録地 5</label>
-            <input type="text" id="place-5" value="" placeholder="よく行く場所を登録" />
+          <button type="button" class="btn-outline" onclick="toggleDrawer('drawerApi')">
+            <span>🚦 APIキー設定（Google Maps JS / Routes API / TomTom）</span>
+            <span>▼</span>
+          </button>
+          <div id="drawerApi" class="drawer">
+            <div class="field" style="margin-bottom:8px;">
+              <label>Google Maps API Key（Maps JavaScript API &amp; Routes API 有効）</label>
+              <input type="password" id="googleApiKey" placeholder="AIzaSy..." />
+            </div>
+            <div class="field">
+              <label>TomTom API Key（任意・補助用）</label>
+              <input type="password" id="tomtomApiKey" placeholder="任意入力" />
+            </div>
+            <div class="muted-note">※ APIキーはお使いのブラウザ（localStorage）にのみ保存され、外部サーバーへ送信されません。</div>
           </div>
         </div>
       </div>
 
-      <button type="button" class="btn btn-outline" onclick="toggleBox('ics-box')">
-        🛣️ よく使うIC（5ヶ所）を編集する（経由地ワンタップ用）
-      </button>
-      <div id="ics-box" class="collapsible-box">
-        <div class="grid-2">
-          <div>
-            <label>🛣️ よく使うIC 1</label>
-            <input type="text" id="ic-1" value="一宮IC" />
-          </div>
-          <div>
-            <label>🛣️ よく使うIC 2</label>
-            <input type="text" id="ic-2" value="一宮西IC" />
-          </div>
-          <div>
-            <label>🛣️ よく使うIC 3</label>
-            <input type="text" id="ic-3" value="小牧IC" />
-          </div>
-          <div>
-            <label>🛣️ よく使うIC 4</label>
-            <input type="text" id="ic-4" value="土岐IC" />
-          </div>
-          <div>
-            <label>🛣️ よく使うIC 5</label>
-            <input type="text" id="ic-5" value="春日井IC" />
-          </div>
-        </div>
-      </div>
-
-      <button type="button" class="btn btn-outline" onclick="toggleBox('api-box')">
-        🚦 APIキー設定（Google Maps JS / Routes API / TomTom）
-      </button>
-      <div id="api-box" class="collapsible-box">
-        <div class="grid-2">
-          <div>
-            <label>Google Maps API Key（Maps JS &amp; Routes API有効）</label>
-            <input type="password" id="gmaps-key" placeholder="AIzaSy..." />
-          </div>
-          <div>
-            <label>TomTom Traffic API Key（任意）</label>
-            <input type="password" id="tomtom-key" placeholder="任意入力" />
-          </div>
-        </div>
-      </div>
-
-      <button type="button" class="btn btn-navy" onclick="saveAllSettings()">
+      <button type="button" class="btn-save" onclick="saveSettings()">
         このスマホ内に設定（燃費・登録地・よく使うIC・APIキー）を保存
       </button>
-    </div>
+    </section>
 
     <!-- 02 / SCHEDULE & TOLL SOURCE -->
-    <div class="card">
-      <div class="sec-header">
-        <div class="sec-title">02 / SCHEDULE &amp; TOLL SOURCE <span>日時・渋滞・ETC割引設定</span></div>
-        <button type="button" class="btn-chip" onclick="setNow()">現在日時</button>
+    <section class="card">
+      <div class="section-head">
+        <div class="section-title-wrap">
+          <div class="sec-accent"></div>
+          <span class="sec-num">02 / SCHEDULE &amp; TOLL SOURCE</span>
+          <span class="sec-title">日時・渋滞・ETC割引設定</span>
+        </div>
+        <button type="button" class="btn-mini" onclick="setNowDateTime()">現在日時</button>
       </div>
 
       <div class="grid-3">
-        <div>
-          <label>時間指定方法</label>
-          <select id="time-mode" onchange="recalcIfReady()">
+        <div class="field">
+          <label for="timeMode">時間指定方法</label>
+          <select id="timeMode">
             <option value="depart">出発時間で指定する</option>
             <option value="arrive">到着時間で指定する（逆算）</option>
           </select>
         </div>
-        <div>
-          <label>走行日 <span id="holiday-badge" class="badge badge-green">判定中</span></label>
-          <input type="date" id="drive-date" onchange="checkHolidayStatus()" />
+        <div class="field">
+          <label for="travelDate">
+            <span>走行日</span>
+            <span id="dayTypeBadge" class="holiday-badge">判定中</span>
+          </label>
+          <input type="date" id="travelDate" onchange="onDateChanged()" />
         </div>
-        <div>
-          <label>時刻</label>
-          <input type="time" id="drive-time" onchange="checkHolidayStatus()" />
-        </div>
-      </div>
-
-      <div class="etc-panel">
-        <div class="etc-row">
-          <div>
-            <label for="etc-holiday-chk">ETC休日割引（-30%）を反映する</label>
-            <small>走行日が土日祝なら自動でONになります（手動切替も可）</small>
-          </div>
-          <input type="checkbox" id="etc-holiday-chk" onchange="recalcIfReady()" />
-        </div>
-        <div class="etc-row" style="border-top: 1px solid #e2e8f0; margin-top: 6px; padding-top: 6px;">
-          <div>
-            <label for="etc-midnight-chk">ETC深夜割引（0:00〜4:00走行区間 -30%）を自動判定する</label>
-            <small>平日でも該当時間帯に走行する区間へ自動的に深夜割引を反映</small>
-          </div>
-          <input type="checkbox" id="etc-midnight-chk" checked onchange="recalcIfReady()" />
-        </div>
-        <div class="etc-row" style="border-top: 1px solid #e2e8f0; margin-top: 6px; padding-top: 6px;">
-          <div>
-            <label for="etc-urban-chk">都市高速（名古屋高速・首都高等）の割引対象外を考慮</label>
-            <small>都市高速相当分を除外し、NEXCO地方部区間のみに30%割引を適用</small>
-          </div>
-          <input type="checkbox" id="etc-urban-chk" checked onchange="recalcIfReady()" />
-        </div>
-        <div class="etc-row" style="border-top: 1px solid #e2e8f0; margin-top: 6px; padding-top: 6px;">
-          <div>
-            <label for="nexco-formula-chk">NEXCO距離制計算エンジンでETC料金を自動補完・算出する</label>
-            <small>Google APIの0円誤判定を防ぎ、実走行距離×NEXCO単価（普通車）で自動算出</small>
-          </div>
-          <input type="checkbox" id="nexco-formula-chk" checked onchange="recalcIfReady()" />
+        <div class="field">
+          <label for="travelTime">時刻</label>
+          <input type="time" id="travelTime" />
         </div>
       </div>
 
-      <div id="season-alert" class="alert-box"></div>
+      <div id="peakSeasonAlert" class="alert-box">
+        ⚠️ 繁忙期（GW・お盆・年末年始）に該当する可能性があるため、NEXCOのETC休日割引対象外となる場合があります。
+      </div>
 
-      <div class="note-bar">
+      <div class="check-list">
+        <label class="check-item">
+          <input type="checkbox" id="chkHolidayDisc" />
+          <div>
+            <div class="check-title">ETC休日割引（-30%）を反映する</div>
+            <div class="check-desc">走行日が土日祝なら自動でONになります（手動切替も可）</div>
+          </div>
+        </label>
+
+        <label class="check-item">
+          <input type="checkbox" id="chkMidnightDisc" checked />
+          <div>
+            <div class="check-title">ETC深夜割引（0:00〜4:00走行区間 -30%）を自動判定する</div>
+            <div class="check-desc">平日でも該当時間帯に走行する区間へ自動的に深夜割引を反映</div>
+          </div>
+        </label>
+
+        <label class="check-item">
+          <input type="checkbox" id="chkUrbanExclude" checked />
+          <div>
+            <div class="check-title">都市高速（名古屋高速・首都高等）の割引対象外を考慮</div>
+            <div class="check-desc">都市高速相当分を除外し、NEXCO地方部区間のみに30%割引を適用</div>
+          </div>
+        </label>
+
+        <label class="check-item">
+          <input type="checkbox" id="chkNexcoFallback" checked />
+          <div>
+            <div class="check-title">NEXCO距離制計算エンジンでETC料金を自動補完・算出する</div>
+            <div class="check-desc">Google APIの0円誤判定を防ぎ、実走行距離×NEXCO単価（普通車）で自動算出</div>
+          </div>
+        </label>
+      </div>
+
+      <div class="muted-note">
         距離・時間・ポリライン描画: Google Routes API v2｜ETC料金: NEXCO普通車距離単価＋区間走行時刻別の休日/深夜割引連動
       </div>
-    </div>
+    </section>
 
     <!-- 03 / ROUTE TACTICS -->
-    <div class="card">
-      <div class="sec-header">
-        <div class="sec-title">03 / ROUTE TACTICS <span>ルート戦略・経由地最大5ヶ所（滞在時間指定可）</span></div>
-        <span id="wp-count-badge" class="badge badge-blue">経由地 1 / 5 ヶ所</span>
+    <section class="card">
+      <div class="section-head">
+        <div class="section-title-wrap">
+          <div class="sec-accent"></div>
+          <span class="sec-num">03 / ROUTE TACTICS</span>
+          <span class="sec-title">ルート戦略・経由地最大5ヶ所（滞在時間指定可）</span>
+        </div>
+        <span id="wpCountBadge" class="version-badge" style="background:var(--navy);">経由地 0 / 5 ヶ所</span>
       </div>
 
-      <div style="margin-bottom: 12px;">
+      <!-- 出発地 -->
+      <div class="field">
         <label>出発地（ボタンでワンタップ入力）</label>
-        <div class="chip-row" id="origin-chips"></div>
-        <input type="text" id="origin-input" value="エントリオ" placeholder="出発地を入力" />
+        <div class="chip-row" id="originChips"></div>
+        <input type="text" id="originInput" placeholder="例: 自宅 / 名古屋駅 / 愛知県稲沢市..." />
       </div>
 
-      <div class="leg-box">
-        <label id="leg1-label">区間1：出発地 ➔ 経由地1 の走行モード</label>
-        <select id="leg1-mode">
-          <option value="highway">【高速】を利用</option>
-          <option value="local">【下道】のみ</option>
-        </select>
-      </div>
+      <!-- 動的ルートレッグ＆経由地コンテナ -->
+      <div id="routeLegsContainer"></div>
 
-      <div id="waypoints-container"></div>
-
-      <div style="margin-bottom: 14px;">
-        <button type="button" id="add-wp-btn" class="btn btn-outline" style="border-style:dashed; border-color:var(--blue); color:var(--blue);" onclick="addWaypointSlot()">
-          ＋ 経由地を追加する（最大5ヶ所・全6区間まで分割可能）
-        </button>
-      </div>
-
-      <div style="margin-bottom: 14px;">
-        <label>目的地（ボタンでワンタップ入力）</label>
-        <div class="chip-row" id="dest-chips"></div>
-        <input type="text" id="dest-input" value="柴田豆腐" placeholder="目的地を入力" />
-      </div>
-
-      <button type="button" class="btn btn-accent" onclick="runComparison()">
-        ルート・滞在時間・天気・コスト比較を実行
+      <button type="button" id="btnAddWaypoint" class="btn-add-wp" onclick="addWaypoint()">
+        ＋ 経由地を追加する（最大5ヶ所・全6区間まで分割可能）
       </button>
-    </div>
 
-    <!-- 結果表示エリア -->
-    <div id="result-section" style="display:none;">
-      
-      <div class="weather-banner" id="weather-banner">
-        <div class="weather-main">
-          <div class="weather-icon" id="w-icon">⛅</div>
+      <!-- 目的地 -->
+      <div class="field" style="margin-top:8px;">
+        <label>目的地（ボタンでワンタップ入力）</label>
+        <div class="chip-row" id="destChips"></div>
+        <input type="text" id="destInput" placeholder="例: 愛知県稲沢市 / 明治亭 駒ヶ根..." />
+      </div>
+
+      <button type="button" id="btnExecute" class="btn-run" onclick="executeRouteCalculation()">
+        🚀 ルート・滞在時間・天気・コスト比較を実行
+      </button>
+    </section>
+
+    <!-- 結果エリア -->
+    <div id="resultsWrapper" style="display:none; flex-direction:column; gap:16px;">
+
+      <!-- 目的地ピンポイント天気予報 -->
+      <div id="weatherBanner" class="weather-banner">
+        <div class="weather-left">
+          <div id="weatherIcon" class="weather-icon">⛅</div>
           <div>
-            <div class="weather-title" id="w-title">目的地 到着予定時刻のピンポイント天気予報</div>
-            <div class="weather-desc" id="w-desc">気象データ取得中...</div>
+            <div id="weatherTitle" class="weather-place">目的地 最終到着予定の天気予報</div>
+            <div id="weatherDesc" class="weather-desc">取得中...</div>
           </div>
         </div>
         <div class="weather-metrics">
-          <div class="weather-pill" id="w-temp">気温 --℃</div>
-          <div class="weather-pill" id="w-pop">降水確率 --%</div>
+          <div id="weatherTemp" class="weather-pill">気温 --℃</div>
+          <div id="weatherPop" class="weather-pill">降水確率 --%</div>
         </div>
       </div>
 
-      <div class="sec-header">
-        <div class="sec-title">3ルート戦略比較 <span id="result-subtitle"></span></div>
-        <span id="api-status-badge" class="badge badge-blue">計算完了</span>
-      </div>
-
-      <div class="grid-3" id="cards-grid"></div>
-
-      <!-- Googleマップ埋め込み表示 -->
-      <div class="card" style="margin-top: 16px;">
-        <div class="sec-header">
-          <div class="sec-title">🗺️ ルート＆リアルタイム渋滞マップ <span>全経由地・区間色分け表示</span></div>
-          <button type="button" id="traffic-toggle-btn" class="btn-chip active" onclick="toggleTrafficLayer()">
-            🚦 渋滞線：ON
-          </button>
-        </div>
-
-        <div class="map-toolbar">
-          <div class="chip-row" style="margin:0;">
-            <button type="button" class="btn-chip active" id="map-tab-mix" onclick="switchMapRoute('mix')">ミックス（青=高速 / 橙=下道）</button>
-            <button type="button" class="btn-chip" id="map-tab-hw" onclick="switchMapRoute('hw')">全高速ルート表示</button>
-            <button type="button" class="btn-chip" id="map-tab-local" onclick="switchMapRoute('local')">全下道ルート表示</button>
+      <!-- 3ルート戦略比較 -->
+      <section class="card">
+        <div class="section-head">
+          <div class="section-title-wrap">
+            <div class="sec-accent"></div>
+            <span class="sec-title" id="compareHeaderTitle">3ルート戦略比較</span>
           </div>
-          <span id="map-mode-note" style="font-size:11px; color:var(--muted);"></span>
+          <span class="muted-note" style="margin:0;">Google Routes API ＋ NEXCO料金 ＋ 区間別割引反映 完了</span>
         </div>
+        <div id="strategyCards" class="strategy-grid"></div>
+      </section>
 
-        <div class="map-frame-box">
-          <div id="google-map-canvas"></div>
-        </div>
-      </div>
-
-      <!-- 有料区間詳細・ナビ開始 -->
-      <div class="card" style="margin-top: 14px;">
-        <div class="sec-header">
-          <div class="sec-title">🛣️ 区間別タイムスケジュール・ETC割引内訳 ＆ ナビ連携</div>
-          <div class="chip-row" style="margin:0;">
-            <button type="button" class="btn-chip active" id="detail-tab-mix" onclick="switchDetailMode('mix')">ミックス内訳</button>
-            <button type="button" class="btn-chip" id="detail-tab-hw" onclick="switchDetailMode('hw')">全高速内訳</button>
+      <!-- 地図表示 -->
+      <section class="card">
+        <div class="section-head">
+          <div class="section-title-wrap">
+            <div class="sec-accent"></div>
+            <span class="sec-title">🗺️ ルート＆リアルタイム渋滞マップ</span>
           </div>
+          <span class="muted-note" style="margin:0;">全経由地・区間色分け表示</span>
         </div>
-        <div id="toll-detail-text" class="detail-box"></div>
+        <div class="map-controls">
+          <button type="button" id="btnTrafficToggle" class="map-btn active" onclick="toggleTrafficLayer()">🚦 渋滞線：ON</button>
+          <button type="button" id="btnMapMix" class="map-btn active" onclick="switchMapRoute('mix')">ミックス（青=高速 / 橙=下道）</button>
+          <button type="button" id="btnMapHwy" class="map-btn" onclick="switchMapRoute('hwy')">全高速ルート表示</button>
+          <button type="button" id="btnMapLocal" class="map-btn" onclick="switchMapRoute('local')">全下道ルート表示</button>
+        </div>
+        <div id="map"></div>
+        <div class="muted-note">Routes API ポリライン直接描画 ＋ TrafficLayer 連動中</div>
+      </section>
 
-        <div class="grid-2" style="margin-top: 12px;">
-          <div>
-            <label id="mix-nav-header">▼ ミックスルート 区間別ナビ開始</label>
-            <div id="dynamic-leg-nav-links"></div>
-            <a id="nav-mix-all" href="#" target="_blank" class="navi-btn navi-sub">全経由地まとめてGoogleマップで開く</a>
+      <!-- 区間別タイムスケジュール・ETC割引内訳＆ナビ連携 -->
+      <section class="card">
+        <div class="section-head">
+          <div class="section-title-wrap">
+            <div class="sec-accent"></div>
+            <span class="sec-title">🛣️ 区間別タイムスケジュール・ETC割引内訳 ＆ ナビ連携</span>
           </div>
-          <div>
-            <label>▼ 通常ルート 一括ナビ開始</label>
-            <a id="nav-full-hw" href="#" target="_blank" class="navi-btn navi-gmap">全高速優先（経由地含む）でナビ開始</a>
-            <a id="nav-full-local" href="#" target="_blank" class="navi-btn navi-sub">全下道優先（経由地含む）でナビ開始</a>
+          <div class="tab-group">
+            <button type="button" id="tabMixDetail" class="tab-btn active" onclick="switchDetailTab('mix')">ミックス内訳</button>
+            <button type="button" id="tabHwyDetail" class="tab-btn" onclick="switchDetailTab('hwy')">全高速内訳</button>
           </div>
         </div>
-      </div>
+
+        <div id="tollSummaryBox" style="font-size:13px; font-weight:700; line-height:1.7;"></div>
+
+        <div id="legDetailTitle" style="font-size:13px; font-weight:800; margin-top:12px; color:var(--navy);"></div>
+        <ul id="legTimelineList" class="leg-timeline"></ul>
+
+        <div id="naviSectionTitle" style="font-size:13px; font-weight:800; margin-top:14px; color:var(--navy);"></div>
+        <div id="legNaviGrid" class="navi-grid"></div>
+
+        <div style="font-size:13px; font-weight:800; margin-top:16px; color:var(--navy);">▼ 通常ルート 一括ナビ開始</div>
+        <div id="bulkNaviGrid" class="navi-grid"></div>
+      </section>
+
     </div>
+  </main>
 
-  </div>
+  <div id="toast" class="status-toast"></div>
 
-<script>
-  (function initInlineManifest() {
-    const manifestObj = {
-      name: "ROUTE TACTICS | ルート・タクティクス",
-      short_name: "ROUTE TACTICS",
-      start_url: location.href,
-      display: "standalone",
-      background_color: "#0f172a",
-      theme_color: "#1e293b",
-      orientation: "portrait-primary",
-      icons: [
-        {
-          src: "data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 180 180'%3E%3Crect width='180' height='180' rx='36' fill='%231e293b'/%3E%3Crect x='22' y='28' width='12' height='46' rx='4' fill='%23f97316'/%3E%3Ctext x='44' y='52' fill='%23ffffff' font-family='sans-serif' font-weight='900' font-size='24'%3EROUTE%3C/text%3E%3Ctext x='44' y='74' fill='%23f97316' font-family='sans-serif' font-weight='900' font-size='20'%3ETACTICS%3C/text%3E%3Cpath d='M36 142 C60 142, 70 102, 102 102 L144 102' stroke='%2338bdf8' stroke-width='10' fill='none' stroke-linecap='round'/%3E%3Ccircle cx='36' cy='142' r='10' fill='%2322c55e'/%3E%3Ccircle cx='144' cy='102' r='10' fill='%23f97316'/%3E%3C/svg%3E",
-          sizes: "180x180",
-          type: "image/svg+xml"
-        }
-      ]
+  <script>
+    /* ==========================================================================
+       1. PWA Manifest & Apple Touch Icon 動的生成
+       ========================================================================== */
+    (function initPwaAssets() {
+      const svgIcon = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512">
+        <rect width="512" height="512" rx="112" fill="#0f172a"/>
+        <path d="M120 370 L210 150 L295 290 L392 135" fill="none" stroke="#f97316" stroke-width="38" stroke-linecap="round" stroke-linejoin="round"/>
+        <circle cx="120" cy="370" r="24" fill="#38bdf8"/>
+        <circle cx="392" cy="135" r="26" fill="#22c55e"/>
+      </svg>`;
+      const iconUrl = "data:image/svg+xml;charset=utf-8," + encodeURIComponent(svgIcon);
+      document.getElementById("appleTouchIcon").href = iconUrl;
+
+      const manifest = {
+        name: "ROUTE TACTICS V4.14",
+        short_name: "ROUTE TACTICS",
+        start_url: "./",
+        display: "standalone",
+        background_color: "#0f172a",
+        theme_color: "#0f172a",
+        icons: [{ src: iconUrl, sizes: "512x512", type: "image/svg+xml" }]
+      };
+      const manifestUrl = "data:application/manifest+json;charset=utf-8," + encodeURIComponent(JSON.stringify(manifest));
+      document.getElementById("pwaManifest").href = manifestUrl;
+    })();
+
+    /* ==========================================================================
+       2. 状態管理 & localStorage (route_tactics_v413 互換継承)
+       ========================================================================== */
+    const STORAGE_KEY = "route_tactics_v413";
+    const DEFAULT_SETTINGS = {
+      profileName: "JUN",
+      fuelEfficiency: 14.0,
+      gasPrice: 160,
+      splitCount: 1,
+      homeAddress: "愛知県稲沢市",
+      savedPlaces: ["岩成台2-1-13", "名古屋駅", "mozoワンダーシティ", "", ""],
+      savedIcs: ["一宮IC", "一宮西IC", "小牧IC", "土岐IC", "春日井IC"],
+      googleApiKey: "",
+      tomtomApiKey: ""
     };
-    const blob = new Blob([JSON.stringify(manifestObj)], { type: 'application/manifest+json' });
-    const link = document.getElementById('dynamic-manifest');
-    if (link) link.href = URL.createObjectURL(blob);
-  })();
 
-  const MAX_WAYPOINTS = 5;
-  let waypointsState = [
-    { place: '土岐IC', stayMin: 0, nextLegMode: 'local' }
-  ];
+    let appSettings = { ...DEFAULT_SETTINGS };
+    // waypoints: [{ location: string, stayMin: number }]
+    let waypoints = [];
+    // legModes[i]: 'hwy' | 'local' (区間数 = waypoints.length + 1)
+    let legModes = ["hwy"];
 
-  let cachedRoutes = null;
-  let gMapInstance = null;
-  let trafficLayer = null;
-  let activePolylines = [];
-  let activeMarkers = [];
-  let isTrafficOn = true;
-  let currentMapRouteType = 'mix';
-  let currentDetailMode = 'mix';
-  let loadedMapApiKey = '';
+    // 計算結果保持
+    let lastResult = null;
+    let currentDetailTab = "mix";
+    let currentMapMode = "mix";
 
-  window.addEventListener('DOMContentLoaded', () => {
-    loadAllSettings();
-    renderPlaceChips();
-    renderWaypointsUI();
-    setNow();
-  });
+    // Google Maps インスタンス
+    let gMap = null;
+    let trafficLayer = null;
+    let isTrafficOn = true;
+    let mapPolylines = [];
+    let mapMarkers = [];
+    let mapsScriptLoaded = false;
 
-  function toggleBox(id) {
-    document.getElementById(id).classList.toggle('open');
-  }
-
-  function changeUserName() {
-    const current = document.getElementById('user-display').textContent.replace('👤 ', '');
-    const next = prompt('表示するユーザー名を入力してください', current);
-    if (next && next.trim()) {
-      document.getElementById('user-display').textContent = '👤 ' + next.trim();
-      saveAllSettings(true);
+    function showToast(msg) {
+      const el = document.getElementById("toast");
+      el.textContent = msg;
+      el.classList.add("show");
+      clearTimeout(el._timer);
+      el._timer = setTimeout(() => el.classList.remove("show"), 2600);
     }
-  }
 
-  function setNow() {
-    const now = new Date();
-    const y = now.getFullYear();
-    const m = String(now.getMonth() + 1).padStart(2, '0');
-    const d = String(now.getDate()).padStart(2, '0');
-    const hh = String(now.getHours()).padStart(2, '0');
-    const mm = String(now.getMinutes()).padStart(2, '0');
-    document.getElementById('drive-date').value = `${y}-${m}-${d}`;
-    document.getElementById('drive-time').value = `${hh}:${mm}`;
-    checkHolidayStatus();
-  }
+    function toggleDrawer(id) {
+      document.getElementById(id).classList.toggle("open");
+    }
 
-  function getSavedPlacesList() {
-    return [
-      { label: '🏠 自宅', val: document.getElementById('place-home').value },
-      { label: document.getElementById('place-1').value, val: document.getElementById('place-1').value },
-      { label: document.getElementById('place-2').value, val: document.getElementById('place-2').value },
-      { label: document.getElementById('place-3').value, val: document.getElementById('place-3').value },
-      { label: document.getElementById('place-4').value, val: document.getElementById('place-4').value },
-      { label: document.getElementById('place-5').value, val: document.getElementById('place-5').value }
-    ].filter(p => p.val && p.val.trim() !== '');
-  }
+    function loadSettings() {
+      try {
+        const raw = localStorage.getItem(STORAGE_KEY);
+        if (raw) {
+          const parsed = JSON.parse(raw);
+          appSettings = { ...DEFAULT_SETTINGS, ...parsed };
+        }
+      } catch (e) {
+        console.warn("Settings load error:", e);
+      }
 
-  function getSavedIcsList() {
-    return [
-      document.getElementById('ic-1').value,
-      document.getElementById('ic-2').value,
-      document.getElementById('ic-3').value,
-      document.getElementById('ic-4').value,
-      document.getElementById('ic-5').value
-    ].map(v => (v || '').trim()).filter(v => v !== '');
-  }
+      document.getElementById("profileNameDisplay").textContent = appSettings.profileName || "JUN";
+      document.getElementById("fuelEfficiency").value = appSettings.fuelEfficiency;
+      document.getElementById("gasPrice").value = appSettings.gasPrice;
+      document.getElementById("splitCount").value = appSettings.splitCount;
+      document.getElementById("homeAddress").value = appSettings.homeAddress || "";
+      document.getElementById("googleApiKey").value = appSettings.googleApiKey || "";
+      document.getElementById("tomtomApiKey").value = appSettings.tomtomApiKey || "";
 
-  function syncWaypointsFromDom() {
-    waypointsState.forEach((wp, idx) => {
-      const inp = document.getElementById(`wp-place-${idx}`);
-      const stayInp = document.getElementById(`wp-stay-${idx}`);
-      const sel = document.getElementById(`wp-next-mode-${idx}`);
-      if (inp) wp.place = inp.value;
-      if (stayInp) wp.stayMin = Math.max(0, parseInt(stayInp.value, 10) || 0);
-      if (sel) wp.nextLegMode = sel.value;
-    });
-  }
+      // 登録地5ヶ所描画
+      const placesWrap = document.getElementById("savedPlacesInputs");
+      placesWrap.innerHTML = "";
+      for (let i = 0; i < 5; i++) {
+        const val = (appSettings.savedPlaces && appSettings.savedPlaces[i]) || "";
+        placesWrap.innerHTML += `
+          <div class="field">
+            <label>登録地 ${i + 1}</label>
+            <input type="text" id="savedPlace_${i}" value="${escapeHtml(val)}" placeholder="例: よく行く店舗・職場など" />
+          </div>`;
+      }
 
-  function renderWaypointsUI() {
-    const container = document.getElementById('waypoints-container');
-    const badge = document.getElementById('wp-count-badge');
-    const addBtn = document.getElementById('add-wp-btn');
-    const leg1Label = document.getElementById('leg1-label');
+      // よく使うIC 5ヶ所描画
+      const icsWrap = document.getElementById("savedIcsInputs");
+      icsWrap.innerHTML = "";
+      for (let i = 0; i < 5; i++) {
+        const val = (appSettings.savedIcs && appSettings.savedIcs[i]) || "";
+        icsWrap.innerHTML += `
+          <div class="field">
+            <label>よく使うIC ${i + 1}</label>
+            <input type="text" id="savedIc_${i}" value="${escapeHtml(val)}" placeholder="例: 一宮IC" />
+          </div>`;
+      }
 
-    badge.textContent = `経由地 ${waypointsState.length} / ${MAX_WAYPOINTS} ヶ所`;
-    addBtn.style.display = waypointsState.length >= MAX_WAYPOINTS ? 'none' : 'inline-flex';
-    leg1Label.textContent = waypointsState.length > 0
-      ? '区間1：出発地 ➔ 経由地1 の走行モード'
-      : '区間1：出発地 ➔ 目的地 の走行モード（経由地なし）';
+      renderEndpointChips();
+      renderRouteLegs();
+    }
 
-    const savedIcs = getSavedIcsList();
-    const savedPlaces = getSavedPlacesList();
+    function saveSettings() {
+      appSettings.fuelEfficiency = parseFloat(document.getElementById("fuelEfficiency").value) || 14.0;
+      appSettings.gasPrice = parseInt(document.getElementById("gasPrice").value, 10) || 160;
+      appSettings.splitCount = Math.max(1, parseInt(document.getElementById("splitCount").value, 10) || 1);
+      appSettings.homeAddress = document.getElementById("homeAddress").value.trim();
+      appSettings.googleApiKey = document.getElementById("googleApiKey").value.trim();
+      appSettings.tomtomApiKey = document.getElementById("tomtomApiKey").value.trim();
 
-    container.innerHTML = waypointsState.map((wp, idx) => {
-      const num = idx + 1;
-      const nextNum = num + 1;
-      const isLast = idx === waypointsState.length - 1;
-      const nextTargetText = isLast ? '目的地' : `経由地${nextNum}`;
-      const stayVal = Math.max(0, parseInt(wp.stayMin, 10) || 0);
+      const places = [];
+      for (let i = 0; i < 5; i++) {
+        places.push(document.getElementById(`savedPlace_${i}`).value.trim());
+      }
+      appSettings.savedPlaces = places;
 
-      const icChipsHtml = savedIcs.map(ic =>
-        `<button type="button" class="btn-chip ic-chip" onclick="setWaypointValue(${idx}, '${escapeJsStr(ic)}')">🛣️ ${escapeHtml(ic)}</button>`
-      ).join('');
+      const ics = [];
+      for (let i = 0; i < 5; i++) {
+        ics.push(document.getElementById(`savedIc_${i}`).value.trim());
+      }
+      appSettings.savedIcs = ics;
 
-      const placeChipsHtml = savedPlaces.map(p =>
-        `<button type="button" class="btn-chip" onclick="setWaypointValue(${idx}, '${escapeJsStr(p.val)}')">${escapeHtml(p.label)}</button>`
-      ).join('');
+      localStorage.setItem(STORAGE_KEY, JSON.stringify(appSettings));
+      renderEndpointChips();
+      renderRouteLegs();
+      showToast("✅ スマホ内に設定を保存しました");
+    }
 
-      return `
-        <div class="wp-card">
-          <div class="wp-head">
-            <strong style="color:var(--navy); font-size:13px;">📍 経由地 ${num} / 乗り降りするIC・立ち寄り先</strong>
-            <div style="display:flex; gap:6px;">
-              <button type="button" class="btn-chip" onclick="snapIcExitAt(${idx})">✨ IC出口補正</button>
-              <button type="button" class="btn-del" onclick="removeWaypointSlot(${idx})">削除</button>
+    function switchProfile() {
+      const next = prompt("表示するドライバー名を入力してください:", appSettings.profileName || "JUN");
+      if (next !== null && next.trim() !== "") {
+        appSettings.profileName = next.trim();
+        document.getElementById("profileNameDisplay").textContent = appSettings.profileName;
+        localStorage.setItem(STORAGE_KEY, JSON.stringify(appSettings));
+        showToast(`👤 表示名を「${appSettings.profileName}」に変更しました`);
+      }
+    }
+
+    /* ==========================================================================
+       3. 日時・祝日・ETC割引自動判定
+       ========================================================================== */
+    function setNowDateTime() {
+      const now = new Date();
+      const yyyy = now.getFullYear();
+      const mm = String(now.getMonth() + 1).padStart(2, "0");
+      const dd = String(now.getDate()).padStart(2, "0");
+      const hh = String(now.getHours()).padStart(2, "0");
+      const min = String(now.getMinutes()).padStart(2, "0");
+      document.getElementById("travelDate").value = `${yyyy}-${mm}-${dd}`;
+      document.getElementById("travelTime").value = `${hh}:${min}`;
+      onDateChanged();
+    }
+
+    function onDateChanged() {
+      const dateStr = document.getElementById("travelDate").value;
+      if (!dateStr) return;
+      const [y, m, d] = dateStr.split("-").map(Number);
+      const dt = new Date(y, m - 1, d);
+      const dow = dt.getDay(); // 0:日, 6:土
+      let isHoliday = false;
+      let holidayName = "";
+
+      if (window.holiday_jp && typeof window.holiday_jp.isHoliday === "function") {
+        isHoliday = window.holiday_jp.isHoliday(dt);
+        if (isHoliday) {
+          const hols = window.holiday_jp.between(dt, dt);
+          if (hols && hols.length > 0) holidayName = hols[0].name;
+        }
+      }
+
+      const isWeekendOrHol = dow === 0 || dow === 6 || isHoliday;
+      const badge = document.getElementById("dayTypeBadge");
+      const chkHol = document.getElementById("chkHolidayDisc");
+
+      if (isWeekendOrHol) {
+        badge.className = "holiday-badge";
+        badge.textContent = isHoliday ? `祝日: ${holidayName}（休日割引対象）` : "土日（休日割引対象）";
+        chkHol.checked = true;
+      } else {
+        badge.className = "holiday-badge weekday";
+        badge.textContent = "平日（通常料金）";
+        chkHol.checked = false;
+      }
+
+      // 繁忙期（GW: 4/29-5/5, お盆: 8/10-8/16, 年末年始: 12/28-1/4）判定
+      const isPeak =
+        (m === 4 && d >= 29) ||
+        (m === 5 && d <= 5) ||
+        (m === 8 && d >= 10 && d <= 16) ||
+        (m === 12 && d >= 28) ||
+        (m === 1 && d <= 4);
+
+      const alertBox = document.getElementById("peakSeasonAlert");
+      if (isPeak && isWeekendOrHol) {
+        alertBox.classList.add("show");
+      } else {
+        alertBox.classList.remove("show");
+      }
+    }
+
+    /* ==========================================================================
+       4. 出発地・経由地（最大5ヶ所）・目的地 UI描画
+       ========================================================================== */
+    function renderEndpointChips() {
+      const originChips = document.getElementById("originChips");
+      const destChips = document.getElementById("destChips");
+
+      let oHtml = `<button type="button" class="chip" onclick="fillCurrentLocation('originInput')">📍 現在地</button>`;
+      let dHtml = "";
+
+      if (appSettings.homeAddress) {
+        oHtml += `<button type="button" class="chip" onclick="setInputValue('originInput', '${escapeJs(appSettings.homeAddress)}')">🏠 自宅</button>`;
+        dHtml += `<button type="button" class="chip" onclick="setInputValue('destInput', '${escapeJs(appSettings.homeAddress)}')">🏠 自宅</button>`;
+      }
+
+      (appSettings.savedPlaces || []).forEach((p) => {
+        if (p) {
+          oHtml += `<button type="button" class="chip" onclick="setInputValue('originInput', '${escapeJs(p)}')">${escapeHtml(p)}</button>`;
+          dHtml += `<button type="button" class="chip" onclick="setInputValue('destInput', '${escapeJs(p)}')">${escapeHtml(p)}</button>`;
+        }
+      });
+
+      originChips.innerHTML = oHtml;
+      destChips.innerHTML = dHtml;
+    }
+
+    function setInputValue(id, val) {
+      const el = document.getElementById(id);
+      if (el) el.value = val;
+    }
+
+    function fillCurrentLocation(targetId) {
+      if (!navigator.geolocation) {
+        showToast("⚠️ お使いのブラウザは位置情報に対応していません");
+        return;
+      }
+      showToast("📡 現在地を取得中...");
+      navigator.geolocation.getCurrentPosition(
+        (pos) => {
+          const lat = pos.coords.latitude.toFixed(6);
+          const lng = pos.coords.longitude.toFixed(6);
+          setInputValue(targetId, `${lat},${lng}`);
+          showToast("📍 現在地をセットしました");
+        },
+        () => {
+          showToast("⚠️ 位置情報の取得が許可されませんでした");
+        },
+        { enableHighAccuracy: true, timeout: 8000 }
+      );
+    }
+
+    function addWaypoint() {
+      if (waypoints.length >= 5) return;
+      syncWaypointsFromDom();
+      waypoints.push({ location: "", stayMin: 0 });
+      legModes.push("hwy");
+      renderRouteLegs();
+    }
+
+    function removeWaypoint(idx) {
+      syncWaypointsFromDom();
+      waypoints.splice(idx, 1);
+      legModes.splice(idx + 1, 1);
+      if (legModes.length === 0) legModes = ["hwy"];
+      renderRouteLegs();
+    }
+
+    function syncWaypointsFromDom() {
+      for (let i = 0; i < waypoints.length; i++) {
+        const locEl = document.getElementById(`wpLoc_${i}`);
+        const stayEl = document.getElementById(`wpStay_${i}`);
+        if (locEl) waypoints[i].location = locEl.value;
+        if (stayEl) waypoints[i].stayMin = Math.max(0, parseInt(stayEl.value, 10) || 0);
+      }
+      const totalLegs = waypoints.length + 1;
+      for (let i = 0; i < totalLegs; i++) {
+        const modeEl = document.getElementById(`legMode_${i}`);
+        if (modeEl) legModes[i] = modeEl.value;
+      }
+    }
+
+    function applyIcExitFix(idx) {
+      const el = document.getElementById(`wpLoc_${idx}`);
+      if (!el || !el.value.trim()) {
+        showToast("先にIC名を入力してください");
+        return;
+      }
+      let v = el.value.trim();
+      if (!v.includes("出口") && !v.includes("周辺")) {
+        v = v.replace(/IC$/i, "IC 出口周辺");
+        if (!v.includes("出口")) v += " 出口周辺";
+        el.value = v;
+        waypoints[idx].location = v;
+        showToast("✨ IC出口付近の一般道座標へ補正しました");
+      }
+    }
+
+    function onLegModeChange(legIdx) {
+      const sel = document.getElementById(`legMode_${legIdx}`);
+      const box = document.getElementById(`legBox_${legIdx}`);
+      if (!sel || !box) return;
+      legModes[legIdx] = sel.value;
+      if (sel.value === "local") {
+        box.classList.add("local-mode");
+      } else {
+        box.classList.remove("local-mode");
+      }
+    }
+
+    function renderRouteLegs() {
+      const container = document.getElementById("routeLegsContainer");
+      const totalLegs = waypoints.length + 1;
+      while (legModes.length < totalLegs) legModes.push("hwy");
+
+      document.getElementById("wpCountBadge").textContent = `経由地 ${waypoints.length} / 5 ヶ所`;
+      document.getElementById("btnAddWaypoint").disabled = waypoints.length >= 5;
+
+      let html = "";
+      for (let i = 0; i < totalLegs; i++) {
+        const fromLabel = i === 0 ? "出発地" : `経由地${i}`;
+        const toLabel = i === waypoints.length ? "目的地" : `経由地${i + 1}`;
+        const mode = legModes[i] || "hwy";
+
+        html += `
+          <div id="legBox_${i}" class="leg-mode-box ${mode === "local" ? "local-mode" : ""}">
+            <div class="leg-mode-label">
+              <span>区間${i + 1}：${fromLabel} ➔ ${toLabel} の走行モード</span>
             </div>
-          </div>
-          <div class="chip-row">
-            ${icChipsHtml}
-            ${placeChipsHtml}
-          </div>
-          <input type="text" id="wp-place-${idx}" value="${escapeHtml(wp.place)}" placeholder="例：土岐IC / 恵那IC / 道の駅" oninput="waypointsState[${idx}].place = this.value" />
-
-          <div class="stay-box">
-            <div style="display:flex; align-items:center; justify-content:space-between; flex-wrap:wrap; gap:6px;">
-              <label style="margin:0; color:#9a3412;">⏱ 経由地${num} での滞在予定時間（分）</label>
-              <div style="display:flex; gap:4px; flex-wrap:wrap;">
-                <button type="button" class="btn-chip stay-chip" onclick="setWaypointStay(${idx}, 0)">0分</button>
-                <button type="button" class="btn-chip stay-chip" onclick="setWaypointStay(${idx}, 15)">15分</button>
-                <button type="button" class="btn-chip stay-chip" onclick="setWaypointStay(${idx}, 30)">30分</button>
-                <button type="button" class="btn-chip stay-chip" onclick="setWaypointStay(${idx}, 60)">60分</button>
-                <button type="button" class="btn-chip stay-chip" onclick="setWaypointStay(${idx}, 90)">90分</button>
-              </div>
-            </div>
-            <div style="margin-top:6px;">
-              <input type="number" id="wp-stay-${idx}" value="${stayVal}" min="0" max="1440" step="5" placeholder="0" oninput="onWaypointStayInput(${idx}, this.value)" />
-            </div>
-          </div>
-
-          <div style="margin-top:8px;">
-            <label>区間${nextNum}：経由地${num} ➔ ${nextTargetText} の走行モード</label>
-            <select id="wp-next-mode-${idx}" onchange="waypointsState[${idx}].nextLegMode = this.value">
-              <option value="local" ${wp.nextLegMode === 'local' ? 'selected' : ''}>【下道】のみ</option>
-              <option value="highway" ${wp.nextLegMode === 'highway' ? 'selected' : ''}>【高速】を利用</option>
+            <select id="legMode_${i}" onchange="onLegModeChange(${i})">
+              <option value="hwy" ${mode === "hwy" ? "selected" : ""}>【高速】を利用</option>
+              <option value="local" ${mode === "local" ? "selected" : ""}>【下道】のみ</option>
             </select>
           </div>
-        </div>
-      `;
-    }).join('');
-  }
+        `;
 
-  function setWaypointValue(idx, val) {
-    syncWaypointsFromDom();
-    if (!waypointsState[idx]) return;
-    waypointsState[idx].place = val;
-    const inp = document.getElementById(`wp-place-${idx}`);
-    if (inp) inp.value = val;
-  }
-
-  function setWaypointStay(idx, minutes) {
-    syncWaypointsFromDom();
-    if (!waypointsState[idx]) return;
-    waypointsState[idx].stayMin = minutes;
-    const inp = document.getElementById(`wp-stay-${idx}`);
-    if (inp) inp.value = minutes;
-    updateCachedStayTimesAndRecalc();
-  }
-
-  function onWaypointStayInput(idx, val) {
-    if (!waypointsState[idx]) return;
-    waypointsState[idx].stayMin = Math.max(0, parseInt(val, 10) || 0);
-    updateCachedStayTimesAndRecalc();
-  }
-
-  function updateCachedStayTimesAndRecalc() {
-    if (!cachedRoutes) return;
-    syncWaypointsFromDom();
-    const activeWps = waypointsState
-      .map(w => ({ raw: (w.place || '').trim(), stayMin: Math.max(0, parseInt(w.stayMin, 10) || 0) }))
-      .filter(w => w.raw !== '');
-
-    const totalStay = activeWps.reduce((s, w) => s + w.stayMin, 0);
-    cachedRoutes.totalStayMin = totalStay;
-    [cachedRoutes.fullHw, cachedRoutes.mix, cachedRoutes.fullLocal].forEach(routeObj => {
-      if (!routeObj || !routeObj.legs) return;
-      routeObj.legs.forEach((leg, i) => {
-        leg.stayAfterMin = (i < activeWps.length) ? activeWps[i].stayMin : 0;
-      });
-    });
-    recalcIfReady();
-  }
-
-  function addWaypointSlot() {
-    syncWaypointsFromDom();
-    if (waypointsState.length >= MAX_WAYPOINTS) return;
-    waypointsState.push({ place: '', stayMin: 0, nextLegMode: 'local' });
-    renderWaypointsUI();
-  }
-
-  function removeWaypointSlot(idx) {
-    syncWaypointsFromDom();
-    waypointsState.splice(idx, 1);
-    renderWaypointsUI();
-  }
-
-  function snapIcExitAt(idx) {
-    syncWaypointsFromDom();
-    const val = (waypointsState[idx].place || '').trim();
-    if (val && !val.includes('出口')) {
-      waypointsState[idx].place = val + ' 出口付近';
-      renderWaypointsUI();
-    }
-  }
-
-  function escapeHtml(str) {
-    return (str || '').replace(/&/g, '&amp;').replace(/"/g, '&quot;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
-  }
-
-  function escapeJsStr(str) {
-    return (str || '').replace(/\\/g, '\\\\').replace(/'/g, "\\'");
-  }
-
-  function checkHolidayStatus() {
-    const dateStr = document.getElementById('drive-date').value;
-    const timeStr = document.getElementById('drive-time').value;
-    const badge = document.getElementById('holiday-badge');
-    const chk = document.getElementById('etc-holiday-chk');
-    const alertBox = document.getElementById('season-alert');
-
-    if (!dateStr) return;
-    const [y, m, d] = dateStr.split('-').map(Number);
-    const dt = new Date(y, m - 1, d);
-    const dow = dt.getDay();
-    const isWeekend = (dow === 0 || dow === 6);
-    const isHoliday = (typeof holiday_jp !== 'undefined') && holiday_jp.isHoliday(dt);
-
-    const md = m * 100 + d;
-    const isBlackout = (md >= 1230 || md <= 103) || (md >= 503 && md <= 505) || (md >= 811 && md <= 816);
-
-    let messages = [];
-    if (isHoliday || isWeekend) {
-      badge.textContent = isHoliday ? '祝日（休日割引対象）' : '土日（休日割引対象）';
-      badge.className = 'badge badge-green';
-      if (isBlackout) {
-        chk.checked = false;
-        messages.push('⚠️ GW・お盆・年末年始の混雑期にあたるため、NEXCO休日割引の適用除外日の可能性があります（割引を自動OFFにしました）。');
-      } else {
-        chk.checked = true;
-      }
-    } else {
-      badge.textContent = '平日（通常料金）';
-      badge.className = 'badge badge-amber';
-      chk.checked = false;
-    }
-
-    if (timeStr) {
-      const hour = parseInt(timeStr.split(':')[0], 10);
-      if (hour >= 0 && hour < 4) {
-        messages.push('🌙 0:00〜4:00の走行を含むため、ETC深夜割引（-30%）が適用される時間帯です。');
-      }
-    }
-
-    if (messages.length > 0) {
-      alertBox.style.display = 'block';
-      alertBox.innerHTML = messages.join('<br>');
-    } else {
-      alertBox.style.display = 'none';
-    }
-
-    recalcIfReady();
-  }
-
-  function renderPlaceChips() {
-    const savedPlaces = getSavedPlacesList();
-    const places = [
-      { label: '📍 現在地', action: 'gps' },
-      ...savedPlaces
-    ];
-
-    const originWrap = document.getElementById('origin-chips');
-    const destWrap = document.getElementById('dest-chips');
-    originWrap.innerHTML = '';
-    destWrap.innerHTML = '';
-
-    places.forEach(p => {
-      const b1 = document.createElement('button');
-      b1.type = 'button';
-      b1.className = 'btn-chip';
-      b1.textContent = p.label;
-      b1.onclick = () => p.action === 'gps' ? fillGps('origin-input') : (document.getElementById('origin-input').value = p.val);
-      originWrap.appendChild(b1);
-
-      if (p.action !== 'gps') {
-        const b2 = document.createElement('button');
-        b2.type = 'button';
-        b2.className = 'btn-chip';
-        b2.textContent = p.label;
-        b2.onclick = () => (document.getElementById('dest-input').value = p.val);
-        destWrap.appendChild(b2);
-      }
-    });
-  }
-
-  function fillGps(targetId) {
-    if (!navigator.geolocation) return alert('GPS非対応のブラウザです');
-    navigator.geolocation.getCurrentPosition(
-      pos => { document.getElementById(targetId).value = `${pos.coords.latitude.toFixed(6)},${pos.coords.longitude.toFixed(6)}`; },
-      err => alert('現在地を取得できませんでした: ' + err.message)
-    );
-  }
-
-  function normalizeIcForApi(text) {
-    const t = text.trim();
-    if (!t) return '';
-    if (/(IC|インター|スマートIC)$/i.test(t)) {
-      return `${t} 出口 一般道`;
-    }
-    return t;
-  }
-
-  function saveAllSettings(silent = false) {
-    syncWaypointsFromDom();
-    const obj = {
-      user: document.getElementById('user-display').textContent,
-      fuel: document.getElementById('fuel-eff').value,
-      gas: document.getElementById('gas-price').value,
-      split: document.getElementById('split-num').value,
-      home: document.getElementById('place-home').value,
-      p1: document.getElementById('place-1').value,
-      p2: document.getElementById('place-2').value,
-      p3: document.getElementById('place-3').value,
-      p4: document.getElementById('place-4').value,
-      p5: document.getElementById('place-5').value,
-      ic1: document.getElementById('ic-1').value,
-      ic2: document.getElementById('ic-2').value,
-      ic3: document.getElementById('ic-3').value,
-      ic4: document.getElementById('ic-4').value,
-      ic5: document.getElementById('ic-5').value,
-      gmaps: document.getElementById('gmaps-key').value,
-      tomtom: document.getElementById('tomtom-key').value
-    };
-    localStorage.setItem('route_tactics_v413', JSON.stringify(obj));
-    renderPlaceChips();
-    renderWaypointsUI();
-    if (!silent) alert('設定（燃費・登録地・よく使うIC・APIキー）を端末に保存しました。');
-  }
-
-  function loadAllSettings() {
-    const raw = localStorage.getItem('route_tactics_v413') || localStorage.getItem('route_tactics_v412') || localStorage.getItem('route_tactics_v411');
-    if (!raw) return;
-    try {
-      const obj = JSON.parse(raw);
-      if (obj.user) document.getElementById('user-display').textContent = obj.user;
-      if (obj.fuel) document.getElementById('fuel-eff').value = obj.fuel;
-      if (obj.gas) document.getElementById('gas-price').value = obj.gas;
-      if (obj.split) document.getElementById('split-num').value = obj.split;
-      if (obj.home !== undefined) document.getElementById('place-home').value = obj.home;
-      if (obj.p1 !== undefined) document.getElementById('place-1').value = obj.p1;
-      if (obj.p2 !== undefined) document.getElementById('place-2').value = obj.p2;
-      if (obj.p3 !== undefined) document.getElementById('place-3').value = obj.p3;
-      if (obj.p4 !== undefined) document.getElementById('place-4').value = obj.p4;
-      if (obj.p5 !== undefined) document.getElementById('place-5').value = obj.p5;
-      if (obj.ic1 !== undefined) document.getElementById('ic-1').value = obj.ic1;
-      if (obj.ic2 !== undefined) document.getElementById('ic-2').value = obj.ic2;
-      if (obj.ic3 !== undefined) document.getElementById('ic-3').value = obj.ic3;
-      if (obj.ic4 !== undefined) document.getElementById('ic-4').value = obj.ic4;
-      if (obj.ic5 !== undefined) document.getElementById('ic-5').value = obj.ic5;
-      if (obj.gmaps) document.getElementById('gmaps-key').value = obj.gmaps;
-      if (obj.tomtom) document.getElementById('tomtom-key').value = obj.tomtom;
-    } catch (e) {}
-  }
-
-  function estimateNexcoStandardToll(distKm) {
-    if (!distKm || distKm <= 2) return 0;
-    const hwNetKm = Math.max(1, distKm * 0.88);
-    const raw = (150 + hwNetKm * 24.6) * 1.1;
-    return Math.round(raw / 10) * 10;
-  }
-
-  function decodeEncodedPolyline(encoded) {
-    if (!encoded) return [];
-    let index = 0, len = encoded.length;
-    let lat = 0, lng = 0;
-    const path = [];
-    while (index < len) {
-      let b, shift = 0, result = 0;
-      do {
-        b = encoded.charCodeAt(index++) - 63;
-        result |= (b & 0x1f) << shift;
-        shift += 5;
-      } while (b >= 0x20);
-      const dlat = ((result & 1) ? ~(result >> 1) : (result >> 1));
-      lat += dlat;
-
-      shift = 0; result = 0;
-      do {
-        b = encoded.charCodeAt(index++) - 63;
-        result |= (b & 0x1f) << shift;
-        shift += 5;
-      } while (b >= 0x20);
-      const dlng = ((result & 1) ? ~(result >> 1) : (result >> 1));
-      lng += dlng;
-
-      path.push({ lat: lat / 1e5, lng: lng / 1e5 });
-    }
-    return path;
-  }
-
-  async function runComparison() {
-    syncWaypointsFromDom();
-    const origin = document.getElementById('origin-input').value.trim();
-    const dest = document.getElementById('dest-input').value.trim();
-    const gmapsKey = document.getElementById('gmaps-key').value.trim();
-    const leg1Mode = document.getElementById('leg1-mode').value;
-
-    if (!origin || !dest) return alert('出発地と目的地を入力してください。');
-
-    const activeWps = waypointsState
-      .map(w => ({
-        raw: (w.place || '').trim(),
-        api: normalizeIcForApi(w.place || ''),
-        stayMin: Math.max(0, parseInt(w.stayMin, 10) || 0),
-        nextMode: w.nextLegMode
-      }))
-      .filter(w => w.raw !== '');
-
-    const totalStayMin = activeWps.reduce((s, w) => s + w.stayMin, 0);
-
-    const legsDef = [];
-    if (activeWps.length === 0) {
-      legsDef.push({ fromRaw: origin, fromApi: origin, toRaw: dest, toApi: dest, isHw: leg1Mode === 'highway', stayAfterMin: 0 });
-    } else {
-      legsDef.push({
-        fromRaw: origin,
-        fromApi: origin,
-        toRaw: activeWps[0].raw,
-        toApi: activeWps[0].api,
-        isHw: leg1Mode === 'highway',
-        stayAfterMin: activeWps[0].stayMin
-      });
-      for (let i = 0; i < activeWps.length; i++) {
-        const isLast = i === activeWps.length - 1;
-        legsDef.push({
-          fromRaw: activeWps[i].raw,
-          fromApi: activeWps[i].api,
-          toRaw: isLast ? dest : activeWps[i + 1].raw,
-          toApi: isLast ? dest : activeWps[i + 1].api,
-          isHw: activeWps[i].nextMode === 'highway',
-          stayAfterMin: isLast ? 0 : activeWps[i + 1].stayMin
-        });
-      }
-    }
-
-    document.getElementById('result-section').style.display = 'block';
-    const stayText = totalStayMin > 0 ? ` / 滞在計${fmtMin(totalStayMin)}` : '';
-    document.getElementById('result-subtitle').textContent = activeWps.length > 0
-      ? `（経由地${activeWps.length}ヶ所 / 全${legsDef.length}区間${stayText}）`
-      : '（直行比較）';
-    const statusBadge = document.getElementById('api-status-badge');
-
-    if (gmapsKey) {
-      statusBadge.textContent = `Google Routes API 取得中（全${legsDef.length}区間 × 3パターン）...`;
-      try {
-        const [mixResList, hwResList, localResList] = await Promise.all([
-          Promise.all(legsDef.map(leg => callRoutesApi(gmapsKey, leg.fromApi, leg.toApi, !leg.isHw))),
-          Promise.all(legsDef.map(leg => callRoutesApi(gmapsKey, leg.fromApi, leg.toApi, false))),
-          Promise.all(legsDef.map(leg => callRoutesApi(gmapsKey, leg.fromApi, leg.toApi, true)))
-        ]);
-
-        const buildAggregate = (resArray, modeFilterFn) => {
-          let distKm = 0;
-          let min = 0;
-          let apiToll = 0;
-          let nexcoToll = 0;
-
-          const detailed = legsDef.map((def, i) => {
-            const r = resArray[i];
-            const useHw = modeFilterFn(def);
-            const estToll = useHw ? estimateNexcoStandardToll(r.distKm) : 0;
-            const resolvedApiToll = useHw ? (r.toll > 0 ? r.toll : estToll) : 0;
-
-            distKm += r.distKm;
-            min += r.min;
-            apiToll += resolvedApiToll;
-            nexcoToll += estToll;
-
-            return {
-              ...def,
-              isHw: useHw,
-              distKm: r.distKm,
-              min: r.min,
-              rawApiToll: r.toll,
-              resolvedApiToll,
-              nexcoToll: estToll,
-              encodedPolyline: r.encodedPolyline
-            };
+        if (i < waypoints.length) {
+          const wp = waypoints[i];
+          let icChips = "";
+          (appSettings.savedIcs || []).forEach((ic) => {
+            if (ic) {
+              icChips += `<button type="button" class="chip ic" onclick="setInputValue('wpLoc_${i}', '${escapeJs(ic)}')">🛣️ ${escapeHtml(ic)}</button>`;
+            }
+          });
+          if (appSettings.homeAddress) {
+            icChips += `<button type="button" class="chip" onclick="setInputValue('wpLoc_${i}', '${escapeJs(appSettings.homeAddress)}')">🏠 自宅</button>`;
+          }
+          (appSettings.savedPlaces || []).forEach((p) => {
+            if (p) {
+              icChips += `<button type="button" class="chip" onclick="setInputValue('wpLoc_${i}', '${escapeJs(p)}')">${escapeHtml(p)}</button>`;
+            }
           });
 
-          return {
-            distKm: Number(distKm.toFixed(1)),
-            min,
-            apiToll,
-            nexcoToll,
-            legs: detailed
-          };
-        };
+          html += `
+            <div class="wp-card">
+              <div class="wp-header">
+                <span class="wp-title">📍 経由地 ${i + 1} / 乗り降りするIC・立ち寄り先</span>
+                <div class="wp-actions">
+                  <button type="button" class="btn-mini ic-fix" onclick="applyIcExitFix(${i})">✨ IC出口補正</button>
+                  <button type="button" class="btn-mini danger" onclick="removeWaypoint(${i})">削除</button>
+                </div>
+              </div>
+              <div class="chip-row">${icChips}</div>
+              <input type="text" id="wpLoc_${i}" value="${escapeHtml(wp.location)}" placeholder="例: 土岐IC / 立ち寄り店舗名" style="margin-bottom:8px;" />
 
-        cachedRoutes = {
-          origin, dest, activeWps, totalStayMin,
-          fullHw: buildAggregate(hwResList, () => true),
-          mix: buildAggregate(mixResList, def => def.isHw),
-          fullLocal: buildAggregate(localResList, () => false)
-        };
-
-        statusBadge.textContent = 'Google Routes API ＋ NEXCO料金 ＋ 区間別割引反映 完了';
-        statusBadge.className = 'badge badge-green';
-      } catch (e) {
-        alert('Routes APIエラー: ' + e.message + '\nシミュレーション値で表示します。');
-        setDemoData(origin, dest, activeWps, legsDef, totalStayMin);
+              <div class="field">
+                <label>⏱ 経由地${i + 1} での滞在予定時間（分）</label>
+                <div class="chip-row">
+                  ${[0, 15, 30, 60, 90]
+                    .map(
+                      (m) =>
+                        `<button type="button" class="chip stay" onclick="setInputValue('wpStay_${i}', '${m}')">${m}分</button>`
+                    )
+                    .join("")}
+                </div>
+                <input type="number" id="wpStay_${i}" min="0" max="1440" step="5" value="${wp.stayMin || 0}" />
+              </div>
+            </div>
+          `;
+        }
       }
-    } else {
-      setDemoData(origin, dest, activeWps, legsDef, totalStayMin);
-      statusBadge.textContent = 'シミュレーション表示（APIキー未設定）';
-      statusBadge.className = 'badge badge-amber';
+
+      container.innerHTML = html;
     }
 
-    updateNavigationButtons(origin, activeWps, dest);
-    recalcIfReady();
-    fetchDestinationWeather(dest, cachedRoutes.mix.min + totalStayMin);
-    renderEmbeddedMap(gmapsKey, origin, activeWps, dest);
-  }
-
-  async function callRoutesApi(apiKey, origin, destination, avoidHighways) {
-    const res = await fetch('https://routes.googleapis.com/directions/v2:computeRoutes', {
-      method: 'POST',
-      headers: {
-        'Content-Type': 'application/json',
-        'X-Goog-Api-Key': apiKey,
-        'X-Goog-FieldMask': 'routes.duration,routes.distanceMeters,routes.polyline.encodedPolyline,routes.travelAdvisory.tollInfo'
-      },
-      body: JSON.stringify({
-        origin: { address: origin },
-        destination: { address: destination },
-        travelMode: 'DRIVE',
-        routingPreference: 'TRAFFIC_AWARE',
-        extraComputations: ['TOLLS'],
+    /* ==========================================================================
+       5. Google Routes API v2 & NEXCO ETC割引計算エンジン
+       ========================================================================== */
+    async function callRoutesApi(origin, destination, isHighway, apiKey) {
+      const url = "https://routes.googleapis.com/directions/v2:computeRoutes";
+      const body = {
+        origin: buildWaypointPayload(origin),
+        destination: buildWaypointPayload(destination),
+        travelMode: "DRIVE",
+        routingPreference: "TRAFFIC_AWARE",
         routeModifiers: {
-          avoidTolls: avoidHighways,
-          avoidHighways: avoidHighways,
-          vehicleInfo: { emissionType: 'GASOLINE' }
+          avoidTolls: !isHighway,
+          avoidHighways: !isHighway
         },
-        languageCode: 'ja',
-        units: 'METRIC'
-      })
-    });
-    if (!res.ok) throw new Error(`HTTP ${res.status}`);
-    const json = await res.json();
-    const r = json.routes?.[0];
-    if (!r) throw new Error('経路なし');
+        languageCode: "ja",
+        units: "METRIC"
+      };
 
-    const distKm = Number(((r.distanceMeters || 0) / 1000).toFixed(1));
-    const min = Math.round(parseInt((r.duration || '0s').replace('s', ''), 10) / 60);
-    const encodedPolyline = r.polyline?.encodedPolyline || '';
-    let toll = 0;
-    const prices = r.travelAdvisory?.tollInfo?.estimatedPrice;
-    if (prices && prices.length > 0) {
-      const jpy = prices.find(p => p.currencyCode === 'JPY') || prices[0];
-      toll = Number(jpy.units || 0);
-    }
-    return { distKm, min, toll, encodedPolyline };
-  }
-
-  function setDemoData(origin, dest, activeWps, legsDef, totalStayMin) {
-    const makeAgg = (modeFn, speedFactor) => {
-      let distKm = 0, min = 0, nexcoToll = 0;
-      const detailed = legsDef.map((def, i) => {
-        const useHw = modeFn(def);
-        const d = Number((42.5 + i * 15).toFixed(1));
-        const m = Math.round((useHw ? 34 : 58) * speedFactor);
-        const t = useHw ? estimateNexcoStandardToll(d) : 0;
-        distKm += d; min += m; nexcoToll += t;
-        return { ...def, isHw: useHw, distKm: d, min: m, rawApiToll: t, resolvedApiToll: t, nexcoToll: t, encodedPolyline: '' };
+      const res = await fetch(url, {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          "X-Goog-Api-Key": apiKey,
+          "X-Goog-FieldMask":
+            "routes.distanceMeters,routes.duration,routes.polyline.encodedPolyline,routes.legs.startLocation,routes.legs.endLocation,routes.travelAdvisory.tollInfo"
+        },
+        body: JSON.stringify(body)
       });
-      return { distKm: Number(distKm.toFixed(1)), min, apiToll: nexcoToll, nexcoToll, legs: detailed };
-    };
 
-    cachedRoutes = {
-      origin, dest, activeWps, totalStayMin,
-      fullHw: makeAgg(() => true, 0.92),
-      mix: makeAgg(def => def.isHw, 1.0),
-      fullLocal: makeAgg(() => false, 1.15)
-    };
-  }
-
-  async function fetchDestinationWeather(destName, totalTripMin) {
-    const wTitle = document.getElementById('w-title');
-    const wDesc = document.getElementById('w-desc');
-    const wTemp = document.getElementById('w-temp');
-    const wPop = document.getElementById('w-pop');
-    const wIcon = document.getElementById('w-icon');
-
-    const dateStr = document.getElementById('drive-date').value;
-    const timeStr = document.getElementById('drive-time').value || '12:00';
-    const mode = document.getElementById('time-mode').value;
-
-    const [yy, mm, dd] = dateStr.split('-').map(Number);
-    const [hh, min] = timeStr.split(':').map(Number);
-    const dt = new Date(yy, mm - 1, dd, hh, min);
-    if (mode === 'depart') {
-      dt.setMinutes(dt.getMinutes() + totalTripMin);
-    }
-    const targetIsoHour = `${dt.getFullYear()}-${String(dt.getMonth() + 1).padStart(2, '0')}-${String(dt.getDate()).padStart(2, '0')}T${String(dt.getHours()).padStart(2, '0')}:00`;
-    const dispTime = `${dt.getMonth() + 1}/${dt.getDate()} ${String(dt.getHours()).padStart(2, '0')}:${String(dt.getMinutes()).padStart(2, '0')}頃`;
-
-    wTitle.textContent = `${destName} 最終到着予定（${dispTime}）の天気予報`;
-
-    try {
-      const geoRes = await fetch(`https://nominatim.openstreetmap.org/search?format=json&limit=1&q=${encodeURIComponent(destName)}`);
-      const geoData = await geoRes.json();
-      const lat = geoData?.[0]?.lat || 35.35;
-      const lon = geoData?.[0]?.lon || 137.18;
-
-      const meteoUrl = `https://api.open-meteo.com/v1/forecast?latitude=${lat}&longitude=${lon}&hourly=temperature_2m,precipitation_probability,weathercode&timezone=Asia%2FTokyo&forecast_days=14`;
-      const meteoRes = await fetch(meteoUrl);
-      const meteo = await meteoRes.json();
-
-      const idx = meteo.hourly?.time?.indexOf(targetIsoHour);
-      if (idx !== undefined && idx !== -1) {
-        const temp = meteo.hourly.temperature_2m[idx];
-        const pop = meteo.hourly.precipitation_probability[idx];
-        const code = meteo.hourly.weathercode[idx];
-        const info = decodeWmoWeather(code);
-
-        wIcon.textContent = info.icon;
-        wDesc.textContent = `${info.label}（${geoData?.[0] ? '現地ピンポイント予報' : '周辺エリア予報'}）`;
-        wTemp.textContent = `気温 ${temp}℃`;
-        wPop.textContent = `降水確率 ${pop}%`;
-      } else {
-        wIcon.textContent = '📅';
-        wDesc.textContent = '予報対象期間外（14日先まで取得可能）';
-        wTemp.textContent = '気温 --℃';
-        wPop.textContent = '降水確率 --%';
+      if (!res.ok) {
+        const errText = await res.text();
+        throw new Error(`Routes API Error (${res.status}): ${errText}`);
       }
-    } catch (e) {
-      wIcon.textContent = '🌤️';
-      wDesc.textContent = '天気データの取得をスキップしました';
-      wTemp.textContent = '気温 --℃';
-      wPop.textContent = '降水確率 --%';
-    }
-  }
 
-  function decodeWmoWeather(code) {
-    if (code === 0) return { icon: '☀️', label: '快晴' };
-    if (code <= 3) return { icon: '⛅', label: '晴れ時々曇り' };
-    if (code <= 48) return { icon: '🌫️', label: '霧・もや' };
-    if (code <= 57) return { icon: '🌦️', label: '霧雨' };
-    if (code <= 67) return { icon: '☔', label: '雨' };
-    if (code <= 77) return { icon: '❄️', label: '雪' };
-    if (code <= 82) return { icon: '🌧️', label: 'にわか雨' };
-    if (code >= 95) return { icon: '⛈️', label: '雷雨' };
-    return { icon: '☁️', label: '曇り' };
-  }
-
-  function renderEmbeddedMap(apiKey, origin, activeWps, dest) {
-    const canvas = document.getElementById('google-map-canvas');
-    const note = document.getElementById('map-mode-note');
-
-    if (!apiKey) {
-      const chain = [...activeWps.map(w => w.raw), dest].map(p => encodeURIComponent(p)).join('+to:');
-      const dirFlag = currentMapRouteType === 'local' ? '&dirflg=h' : '';
-      const embedUrl = `https://maps.google.com/maps?saddr=${encodeURIComponent(origin)}&daddr=${chain}${dirFlag}&output=embed`;
-
-      note.textContent = activeWps.length > 0
-        ? `経由地${activeWps.length}ヶ所を経由するルートを表示中`
-        : '直行ルートを表示中';
-      canvas.innerHTML = `<iframe width="100%" height="100%" frameborder="0" style="border:0" src="${embedUrl}"></iframe>`;
-      return;
-    }
-
-    note.textContent = 'Routes API ポリライン直接描画 ＋ TrafficLayer 連動中';
-
-    const initAndDraw = () => {
-      if (!gMapInstance) {
-        gMapInstance = new google.maps.Map(canvas, {
-          zoom: 10,
-          center: { lat: 35.25, lng: 136.90 },
-          mapTypeControl: false,
-          streetViewControl: false
-        });
-        trafficLayer = new google.maps.TrafficLayer();
-        if (isTrafficOn) trafficLayer.setMap(gMapInstance);
+      const data = await res.json();
+      if (!data.routes || data.routes.length === 0) {
+        throw new Error(`ルートが見つかりませんでした: ${origin} → ${destination}`);
       }
-      drawSelectedRouteOnMap();
-    };
 
-    if (window.google && window.google.maps && loadedMapApiKey === apiKey) {
-      initAndDraw();
-    } else {
-      loadedMapApiKey = apiKey;
-      canvas.innerHTML = '';
-      const script = document.createElement('script');
-      script.src = `https://maps.googleapis.com/maps/api/js?key=${encodeURIComponent(apiKey)}&language=ja&region=JP`;
-      script.async = true;
-      script.onload = initAndDraw;
-      document.head.appendChild(script);
-    }
-  }
+      const route = data.routes[0];
+      const distMeters = route.distanceMeters || 0;
+      const durationSec = parseInt((route.duration || "0s").replace("s", ""), 10) || 0;
+      const encodedPolyline = route.polyline ? route.polyline.encodedPolyline : "";
+      const leg = route.legs && route.legs[0] ? route.legs[0] : {};
+      const startLatLng = leg.startLocation && leg.startLocation.latLng ? leg.startLocation.latLng : null;
+      const endLatLng = leg.endLocation && leg.endLocation.latLng ? leg.endLocation.latLng : null;
 
-  function switchMapRoute(type) {
-    currentMapRouteType = type;
-    ['hw', 'mix', 'local'].forEach(t => {
-      document.getElementById(`map-tab-${t}`).classList.toggle('active', t === type);
-    });
-    const apiKey = document.getElementById('gmaps-key').value.trim();
-    if (!apiKey && cachedRoutes) {
-      renderEmbeddedMap('', cachedRoutes.origin, cachedRoutes.activeWps, cachedRoutes.dest);
-    } else {
-      drawSelectedRouteOnMap();
-    }
-  }
-
-  function switchDetailMode(mode) {
-    currentDetailMode = mode;
-    document.getElementById('detail-tab-mix').classList.toggle('active', mode === 'mix');
-    document.getElementById('detail-tab-hw').classList.toggle('active', mode === 'hw');
-    recalcIfReady();
-  }
-
-  function toggleTrafficLayer() {
-    isTrafficOn = !isTrafficOn;
-    const btn = document.getElementById('traffic-toggle-btn');
-    btn.textContent = isTrafficOn ? '🚦 渋滞線：ON' : '🚦 渋滞線：OFF';
-    btn.classList.toggle('active', isTrafficOn);
-    if (trafficLayer && gMapInstance) {
-      trafficLayer.setMap(isTrafficOn ? gMapInstance : null);
-    }
-  }
-
-  function drawSelectedRouteOnMap() {
-    if (!gMapInstance || !cachedRoutes) return;
-
-    activePolylines.forEach(p => p.setMap(null));
-    activeMarkers.forEach(m => m.setMap(null));
-    activePolylines = [];
-    activeMarkers = [];
-
-    const routeObj = currentMapRouteType === 'hw'
-      ? cachedRoutes.fullHw
-      : (currentMapRouteType === 'local' ? cachedRoutes.fullLocal : cachedRoutes.mix);
-
-    if (!routeObj || !routeObj.legs) return;
-
-    const bounds = new google.maps.LatLngBounds();
-    let hasPoints = false;
-
-    routeObj.legs.forEach((leg, idx) => {
-      const coords = decodeEncodedPolyline(leg.encodedPolyline);
-      if (coords.length === 0) return;
-      hasPoints = true;
-
-      coords.forEach(pt => bounds.extend(pt));
-
-      const lineColor = leg.isHw ? '#2563eb' : '#f97316';
-      const poly = new google.maps.Polyline({
-        path: coords,
-        geodesic: true,
-        strokeColor: lineColor,
-        strokeOpacity: 0.9,
-        strokeWeight: 6,
-        map: gMapInstance
-      });
-      activePolylines.push(poly);
-
-      if (idx === 0) {
-        activeMarkers.push(new google.maps.Marker({
-          position: coords[0],
-          map: gMapInstance,
-          label: 'S',
-          title: `出発: ${leg.fromRaw}`
-        }));
+      // Google公式ETC料金取得試行
+      let googleToll = 0;
+      if (
+        route.travelAdvisory &&
+        route.travelAdvisory.tollInfo &&
+        Array.isArray(route.travelAdvisory.tollInfo.estimatedPrice)
+      ) {
+        const jpy = route.travelAdvisory.tollInfo.estimatedPrice.find((p) => p.currencyCode === "JPY");
+        if (jpy) {
+          googleToll = Number(jpy.units || 0) + Math.round((jpy.nanos || 0) / 1e9);
+        }
       }
-      const isLast = idx === routeObj.legs.length - 1;
-      activeMarkers.push(new google.maps.Marker({
-        position: coords[coords.length - 1],
-        map: gMapInstance,
-        label: isLast ? 'G' : String(idx + 1),
-        title: isLast ? `到着: ${leg.toRaw}` : `経由地${idx + 1}: ${leg.toRaw}（滞在${leg.stayAfterMin || 0}分）`
-      }));
-    });
-
-    if (hasPoints) {
-      gMapInstance.fitBounds(bounds);
-    }
-  }
-
-  function formatClockMin(totalMin) {
-    const w = ((totalMin % 1440) + 1440) % 1440;
-    return `${String(Math.floor(w / 60)).padStart(2, '0')}:${String(w % 60).padStart(2, '0')}`;
-  }
-
-  // 指定区間の走行時間帯（startMin〜endMin）が深夜割引(0:00〜4:00)と重なるか判定
-  function overlapsMidnightWindow(startMin, endMin) {
-    for (let m = startMin; m < endMin; m += 5) {
-      const mod = ((m % 1440) + 1440) % 1440;
-      if (mod >= 0 && mod < 240) return true;
-    }
-    return false;
-  }
-
-  // ==========================================
-  // スケジュール連動・区間別ETC割引計算エンジン
-  // ==========================================
-  function evaluateRouteWithLegDiscounts(legs, useNexcoFormula) {
-    const mode = document.getElementById('time-mode').value;
-    const t = document.getElementById('drive-time').value || '09:00';
-    const [hh, mm] = t.split(':').map(Number);
-    const anchorMin = hh * 60 + mm;
-
-    const applyHoliday = document.getElementById('etc-holiday-chk').checked;
-    const applyMidnight = document.getElementById('etc-midnight-chk').checked;
-    const excludeUrban = document.getElementById('etc-urban-chk').checked;
-
-    const totalDriveMin = legs.reduce((sum, l) => sum + l.min, 0);
-    const totalStayMin = legs.reduce((sum, l) => sum + (l.stayAfterMin || 0), 0);
-    const grandTotalMin = totalDriveMin + totalStayMin;
-
-    let cursorMin = mode === 'arrive' ? (anchorMin - grandTotalMin) : anchorMin;
-
-    // 1. 各区間のタイムスケジュールと割引対象判定を作成
-    const legItems = legs.map(leg => {
-      const startMin = cursorMin;
-      const startStr = formatClockMin(startMin);
-      cursorMin += leg.min;
-      const endMin = cursorMin;
-      const arriveStr = formatClockMin(endMin);
-      const stayMin = leg.stayAfterMin || 0;
-      cursorMin += stayMin;
-      const departNextStr = formatClockMin(cursorMin);
-
-      const baseToll = leg.isHw ? (useNexcoFormula ? leg.nexcoToll : leg.resolvedApiToll) : 0;
-      const isMidnightHit = leg.isHw && applyMidnight && overlapsMidnightWindow(startMin, endMin);
-      const isDiscounted = leg.isHw && baseToll > 0 && (applyHoliday || isMidnightHit);
-      const discountLabel = !isDiscounted
-        ? ''
-        : (applyHoliday && isMidnightHit ? '休日/深夜割' : (applyHoliday ? '休日割引' : '深夜割引'));
 
       return {
-        leg,
-        startStr,
-        arriveStr,
-        stayMin,
-        departNextStr,
-        baseToll,
-        isDiscounted,
+        distanceKm: distMeters / 1000,
+        durationMin: Math.max(1, Math.round(durationSec / 60)),
+        encodedPolyline,
+        startLatLng,
+        endLatLng,
+        googleToll
+      };
+    }
+
+    function buildWaypointPayload(text) {
+      const m = text.match(/^\s*(-?\d+(?:\.\d+)?)\s*,\s*(-?\d+(?:\.\d+)?)\s*$/);
+      if (m) {
+        return {
+          location: {
+            latLng: {
+              latitude: parseFloat(m[1]),
+              longitude: parseFloat(m[2])
+            }
+          }
+        };
+      }
+      return { address: text };
+    }
+
+    /**
+     * NEXCO普通車距離制料金＋区間走行時刻連動ETC割引算出
+     */
+    function calculateLegToll(legData, isHighway, depDateObj, arrDateObj, opts) {
+      if (!isHighway) {
+        return { normalToll: 0, finalToll: 0, discountLabel: "" };
+      }
+
+      const km = legData.distanceKm;
+      let baseNormal = legData.googleToll;
+
+      // NEXCO普通車距離制補完（ターミナルチャージ150円 + 24.6円/km × 1.10消費税、10円単位丸め）
+      if (opts.useNexcoFallback && (baseNormal <= 0 || baseNormal < km * 12)) {
+        const raw = (150 + km * 24.6) * 1.1;
+        baseNormal = Math.max(300, Math.round(raw / 10) * 10);
+      }
+
+      // 都市高速相当分（名古屋高速・首都高等）の割引対象外比率考慮
+      // 35km未満の短距離都市圏走行や都市高速を含む場合は一部非割引枠を設定
+      let discountableRatio = 1.0;
+      if (opts.excludeUrban) {
+        if (km < 25) {
+          discountableRatio = 0.65;
+        } else if (km < 60) {
+          discountableRatio = 0.85;
+        } else {
+          discountableRatio = 0.92;
+        }
+      }
+
+      // 深夜割引判定（走行時間帯が 0:00〜4:00 にかかるか）
+      let isMidnight = false;
+      if (opts.useMidnight) {
+        isMidnight = checkMidnightOverlap(depDateObj, arrDateObj);
+      }
+
+      const isHoliday = opts.useHoliday;
+      let discountLabel = "";
+      let finalToll = baseNormal;
+
+      if (isHoliday || isMidnight) {
+        const discountablePart = baseNormal * discountableRatio;
+        const nonDiscountablePart = baseNormal * (1 - discountableRatio);
+        const discounted = discountablePart * 0.7 + nonDiscountablePart;
+        finalToll = Math.round(discounted / 10) * 10;
+
+        if (isHoliday && isMidnight) {
+          discountLabel = "休日・深夜割引適用";
+        } else if (isHoliday) {
+          discountLabel = "休日割引適用";
+        } else {
+          discountLabel = "深夜割引適用";
+        }
+      }
+
+      return {
+        normalToll: baseNormal,
+        finalToll,
         discountLabel
       };
-    });
-
-    // 2. 割引対象区間の合計ベース料金から都市高速除外枠（1回走行あたり最大750円相当）を差し引き、
-    //    残りのNEXCO地方部対象額に -30% を適用して各割引区間へ比例配分（合計と内訳の10円単位完全一致）
-    const totalBaseToll = legItems.reduce((s, x) => s + x.baseToll, 0);
-    const discountedBaseSum = legItems.filter(x => x.isDiscounted).reduce((s, x) => s + x.baseToll, 0);
-
-    let totalFinalToll = totalBaseToll;
-    let totalDiscountSaved = 0;
-
-    if (discountedBaseSum > 0) {
-      const urbanExempt = (excludeUrban && discountedBaseSum > 1200) ? 750 : 0;
-      const nexcoEligible = Math.max(0, discountedBaseSum - urbanExempt);
-      const rawSaved = nexcoEligible * 0.3;
-      totalDiscountSaved = Math.round(rawSaved / 10) * 10;
-      totalFinalToll = totalBaseToll - totalDiscountSaved;
     }
 
-    // 各区間へ割引額を配分（端数は最も料金が大きい割引区間で10円調整し合計を完全一致させる）
-    let allocatedSaved = 0;
-    let maxDiscIdx = -1;
-    let maxDiscBase = -1;
+    function checkMidnightOverlap(startDt, endDt) {
+      // 10分刻みで走行時間帯をチェックし、0:00〜3:59 が含まれていればtrue
+      const stepMs = 10 * 60 * 1000;
+      for (let t = startDt.getTime(); t <= endDt.getTime(); t += stepMs) {
+        const h = new Date(t).getHours();
+        if (h >= 0 && h < 4) return true;
+      }
+      return false;
+    }
 
-    legItems.forEach((item, idx) => {
-      if (item.isDiscounted && discountedBaseSum > 0) {
-        const share = Math.round((totalDiscountSaved * (item.baseToll / discountedBaseSum)) / 10) * 10;
-        item.savedYen = share;
-        item.finalToll = Math.max(0, item.baseToll - share);
-        allocatedSaved += share;
-        if (item.baseToll > maxDiscBase) {
-          maxDiscBase = item.baseToll;
-          maxDiscIdx = idx;
+    /* ==========================================================================
+       6. タイムスケジュール組み立て（出発指定 / 到着逆算 対応）
+       ========================================================================== */
+    function buildScheduleForStrategy(points, rawLegs, modes, stayMins, baseDateObj, timeMode, opts) {
+      const n = rawLegs.length;
+      const totalMoveMin = rawLegs.reduce((acc, l) => acc + l.durationMin, 0);
+      const totalStayMin = stayMins.reduce((acc, s) => acc + s, 0);
+      const totalAllMin = totalMoveMin + totalStayMin;
+
+      let cursorMs = baseDateObj.getTime();
+      if (timeMode === "arrive") {
+        cursorMs = baseDateObj.getTime() - totalAllMin * 60 * 1000;
+      }
+
+      const startTime = new Date(cursorMs);
+      const scheduledLegs = [];
+      let totalDistKm = 0;
+      let totalNormalToll = 0;
+      let totalFinalToll = 0;
+
+      for (let i = 0; i < n; i++) {
+        const leg = rawLegs[i];
+        const isHwy = modes[i] === "hwy";
+        const dep = new Date(cursorMs);
+        const arr = new Date(cursorMs + leg.durationMin * 60 * 1000);
+        const stay = i < stayMins.length ? stayMins[i] : 0;
+        const nextDep = new Date(arr.getTime() + stay * 60 * 1000);
+
+        const tollInfo = calculateLegToll(leg, isHwy, dep, arr, opts);
+
+        totalDistKm += leg.distanceKm;
+        totalNormalToll += tollInfo.normalToll;
+        totalFinalToll += tollInfo.finalToll;
+
+        scheduledLegs.push({
+          index: i + 1,
+          from: points[i],
+          to: points[i + 1],
+          isHwy,
+          distanceKm: leg.distanceKm,
+          durationMin: leg.durationMin,
+          depTime: dep,
+          arrTime: arr,
+          stayMin: stay,
+          nextDepTime: nextDep,
+          normalToll: tollInfo.normalToll,
+          finalToll: tollInfo.finalToll,
+          discountLabel: tollInfo.discountLabel,
+          encodedPolyline: leg.encodedPolyline,
+          startLatLng: leg.startLatLng,
+          endLatLng: leg.endLatLng,
+          weather: null // 後続の天気取得処理で格納
+        });
+
+        cursorMs = nextDep.getTime();
+      }
+
+      const endTime = new Date(cursorMs);
+      const fuelCost = Math.round((totalDistKm / opts.fuelEfficiency) * opts.gasPrice);
+      const totalCost = fuelCost + totalFinalToll;
+
+      return {
+        startTime,
+        endTime,
+        totalDistKm,
+        totalMoveMin,
+        totalStayMin,
+        fuelCost,
+        totalNormalToll,
+        totalFinalToll,
+        totalCost,
+        legs: scheduledLegs
+      };
+    }
+
+    /* ==========================================================================
+       7. メイン実行フロー
+       ========================================================================== */
+    async function executeRouteCalculation() {
+      syncWaypointsFromDom();
+
+      const apiKey = document.getElementById("googleApiKey").value.trim() || appSettings.googleApiKey;
+      if (!apiKey) {
+        alert("「01 / VEHICLE & PLACES」の「APIキー設定」から Google Maps API Key を入力・保存してください。");
+        document.getElementById("drawerApi").classList.add("open");
+        return;
+      }
+
+      const origin = document.getElementById("originInput").value.trim();
+      const dest = document.getElementById("destInput").value.trim();
+      if (!origin || !dest) {
+        alert("出発地と目的地を入力してください。");
+        return;
+      }
+
+      // 空の経由地チェック
+      for (let i = 0; i < waypoints.length; i++) {
+        if (!waypoints[i].location.trim()) {
+          alert(`経由地 ${i + 1} の場所が未入力です。入力するか「削除」してください。`);
+          return;
         }
-      } else {
-        item.savedYen = 0;
-        item.finalToll = item.baseToll;
       }
-    });
 
-    if (maxDiscIdx !== -1 && allocatedSaved !== totalDiscountSaved) {
-      const diff = totalDiscountSaved - allocatedSaved;
-      legItems[maxDiscIdx].savedYen += diff;
-      legItems[maxDiscIdx].finalToll = Math.max(0, legItems[maxDiscIdx].baseToll - legItems[maxDiscIdx].savedYen);
+      const dateStr = document.getElementById("travelDate").value;
+      const timeStr = document.getElementById("travelTime").value;
+      if (!dateStr || !timeStr) {
+        alert("走行日と時刻を指定してください。");
+        return;
+      }
+
+      const [yy, mm, dd] = dateStr.split("-").map(Number);
+      const [hh, min] = timeStr.split(":").map(Number);
+      const baseDateObj = new Date(yy, mm - 1, dd, hh, min, 0);
+      const timeMode = document.getElementById("timeMode").value;
+
+      const opts = {
+        fuelEfficiency: parseFloat(document.getElementById("fuelEfficiency").value) || 14.0,
+        gasPrice: parseInt(document.getElementById("gasPrice").value, 10) || 160,
+        splitCount: Math.max(1, parseInt(document.getElementById("splitCount").value, 10) || 1),
+        useHoliday: document.getElementById("chkHolidayDisc").checked,
+        useMidnight: document.getElementById("chkMidnightDisc").checked,
+        excludeUrban: document.getElementById("chkUrbanExclude").checked,
+        useNexcoFallback: document.getElementById("chkNexcoFallback").checked
+      };
+
+      const points = [origin, ...waypoints.map((w) => w.location.trim()), dest];
+      const stayMins = waypoints.map((w) => w.stayMin || 0);
+      const mixModes = legModes.slice(0, points.length - 1);
+      const hwyModes = new Array(points.length - 1).fill("hwy");
+      const localModes = new Array(points.length - 1).fill("local");
+
+      const btn = document.getElementById("btnExecute");
+      btn.disabled = true;
+      btn.textContent = "⏳ ルート・ETC料金・各地の天気を計算中...";
+
+      try {
+        // 全区間の高速ルート・下道ルートを並列取得
+        const legCount = points.length - 1;
+        const hwyPromises = [];
+        const localPromises = [];
+
+        for (let i = 0; i < legCount; i++) {
+          hwyPromises.push(callRoutesApi(points[i], points[i + 1], true, apiKey));
+          localPromises.push(callRoutesApi(points[i], points[i + 1], false, apiKey));
+        }
+
+        const [hwyRawLegs, localRawLegs] = await Promise.all([
+          Promise.all(hwyPromises),
+          Promise.all(localPromises)
+        ]);
+
+        const mixRawLegs = mixModes.map((m, idx) => (m === "hwy" ? hwyRawLegs[idx] : localRawLegs[idx]));
+
+        const hwyStrat = buildScheduleForStrategy(points, hwyRawLegs, hwyModes, stayMins, baseDateObj, timeMode, opts);
+        const mixStrat = buildScheduleForStrategy(points, mixRawLegs, mixModes, stayMins, baseDateObj, timeMode, opts);
+        const localStrat = buildScheduleForStrategy(points, localRawLegs, localModes, stayMins, baseDateObj, timeMode, opts);
+
+        lastResult = {
+          points,
+          stayMins,
+          mixModes,
+          opts,
+          hwy: hwyStrat,
+          mix: mixStrat,
+          local: localStrat
+        };
+
+        // 各区間の到着地×到着時刻のピンポイント天気を並列取得
+        await fetchAllLegWeathers(lastResult, apiKey);
+
+        // UI描画
+        document.getElementById("resultsWrapper").style.display = "flex";
+        renderStrategyComparison(lastResult);
+        renderDetailSection(lastResult, currentDetailTab);
+
+        // 最終目的地の天気バナー更新（ミックス基準）
+        const lastLeg = mixStrat.legs[mixStrat.legs.length - 1];
+        updateDestinationWeatherBanner(dest, mixStrat.endTime, lastLeg ? lastLeg.weather : null);
+
+        // 地図初期化＆ポリライン描画
+        await ensureGoogleMapsLoaded(apiKey);
+        renderMapRoutes(lastResult, currentMapMode);
+
+        document.getElementById("resultsWrapper").scrollIntoView({ behavior: "smooth", block: "start" });
+      } catch (err) {
+        console.error(err);
+        alert("ルート計算中にエラーが発生しました:\n" + err.message);
+      } finally {
+        btn.disabled = false;
+        btn.textContent = "🚀 ルート・滞在時間・天気・コスト比較を実行";
+      }
     }
 
-    return {
-      legItems,
-      totalBaseToll,
-      totalFinalToll,
-      hasAnyDiscount: totalDiscountSaved > 0
-    };
-  }
+    /* ==========================================================================
+       8. Open-Meteo ピンポイント天気予報（最終目的地 ＋ 各区間到着地）
+       ========================================================================== */
+    const weatherCache = new Map();
 
-  function recalcIfReady() {
-    if (!cachedRoutes) return;
-    const fuelEff = Math.max(1, parseFloat(document.getElementById('fuel-eff').value) || 14);
-    const gasPrice = Math.max(1, parseFloat(document.getElementById('gas-price').value) || 160);
-    const splitNum = Math.max(1, parseInt(document.getElementById('split-num').value, 10) || 1);
-    const useNexcoFormula = document.getElementById('nexco-formula-chk').checked;
-    const totalStayMin = cachedRoutes.totalStayMin || 0;
+    async function resolveLatLngForPlace(placeName, fallbackLatLng, apiKey) {
+      if (fallbackLatLng && typeof fallbackLatLng.latitude === "number") {
+        return { lat: fallbackLatLng.latitude, lng: fallbackLatLng.longitude };
+      }
+      const m = placeName.match(/^\s*(-?\d+(?:\.\d+)?)\s*,\s*(-?\d+(?:\.\d+)?)\s*$/);
+      if (m) {
+        return { lat: parseFloat(m[1]), lng: parseFloat(m[2]) };
+      }
+      // Geocoding API フォールバック
+      const url = `https://maps.googleapis.com/maps/api/geocode/json?address=${encodeURIComponent(placeName)}&language=ja&key=${encodeURIComponent(apiKey)}`;
+      const res = await fetch(url);
+      if (!res.ok) return null;
+      const data = await res.json();
+      if (data.results && data.results[0]) {
+        const loc = data.results[0].geometry.location;
+        return { lat: loc.lat, lng: loc.lng };
+      }
+      return null;
+    }
 
-    const baseLocal = cachedRoutes.fullLocal;
-    const localTotal = Math.round((baseLocal.distKm / fuelEff) * gasPrice);
-    const mixModeSummary = cachedRoutes.mix.legs.map(l => l.isHw ? '高速' : '下道').join('➔');
+    async function fetchHourlyWeatherAt(lat, lng, targetDateObj) {
+      const yyyy = targetDateObj.getFullYear();
+      const mm = String(targetDateObj.getMonth() + 1).padStart(2, "0");
+      const dd = String(targetDateObj.getDate()).padStart(2, "0");
+      const dateKey = `${yyyy}-${mm}-${dd}`;
+      const cacheKey = `${lat.toFixed(3)},${lng.toFixed(3)}_${dateKey}`;
 
-    const hwEval = evaluateRouteWithLegDiscounts(cachedRoutes.fullHw.legs, useNexcoFormula);
-    const mixEval = evaluateRouteWithLegDiscounts(cachedRoutes.mix.legs, useNexcoFormula);
-    const localEval = evaluateRouteWithLegDiscounts(baseLocal.legs, useNexcoFormula);
+      let hourlyData = weatherCache.get(cacheKey);
+      if (!hourlyData) {
+        const url = `https://api.open-meteo.com/v1/forecast?latitude=${lat}&longitude=${lng}&hourly=temperature_2m,precipitation_probability,weather_code&timezone=Asia%2FTokyo&start_date=${dateKey}&end_date=${dateKey}`;
+        const res = await fetch(url);
+        if (!res.ok) return null;
+        const json = await res.json();
+        if (!json.hourly || !Array.isArray(json.hourly.time)) return null;
+        hourlyData = json.hourly;
+        weatherCache.set(cacheKey, hourlyData);
+      }
 
-    const list = [
-      { id: 'hw', name: '全高速', raw: cachedRoutes.fullHw, evalData: hwEval, compare: true },
-      { id: 'mix', name: `ミックス (${mixModeSummary})`, raw: cachedRoutes.mix, evalData: mixEval, compare: true },
-      { id: 'local', name: '全下道', raw: baseLocal, evalData: localEval, compare: false }
-    ];
+      // 最も近い時間帯（HH:00）を探索（30分以上なら次の時間へ丸め）
+      let targetHour = targetDateObj.getHours();
+      if (targetDateObj.getMinutes() >= 30 && targetHour < 23) {
+        targetHour += 1;
+      }
+      const targetIsoPrefix = `${dateKey}T${String(targetHour).padStart(2, "0")}:00`;
+      const idx = hourlyData.time.indexOf(targetIsoPrefix);
+      if (idx === -1) return null;
 
-    const items = list.map(item => {
-      const fuelCost = Math.round((item.raw.distKm / fuelEff) * gasPrice);
-      const etcCost = item.id === 'local' ? 0 : item.evalData.totalFinalToll;
-      const total = fuelCost + etcCost;
-      const savedMin = Math.max(0, baseLocal.min - item.raw.min);
-      const diffCost = total - localTotal;
-      const cph = savedMin > 0 ? Math.round((diffCost / savedMin) * 60) : 0;
-      return { ...item, fuelCost, etcCost, total, savedMin, diffCost, cph };
-    });
+      const code = hourlyData.weather_code[idx];
+      const temp = hourlyData.temperature_2m[idx];
+      const pop = hourlyData.precipitation_probability ? hourlyData.precipitation_probability[idx] : null;
+      const decoded = decodeWmoWeather(code);
 
-    const sortable = items.filter(x => x.compare && x.savedMin > 0).sort((a, b) => a.cph - b.cph);
-    const winnerId = sortable.length > 0 ? sortable[0].id : null;
+      return {
+        icon: decoded.icon,
+        text: decoded.text,
+        temp: typeof temp === "number" ? temp.toFixed(1) : "--",
+        pop: typeof pop === "number" ? pop : "--"
+      };
+    }
 
-    document.getElementById('cards-grid').innerHTML = items.map(x => {
-      const isWin = x.id === winnerId;
-      const etcTag = x.id === 'local'
-        ? `<span class="badge badge-blue">一般道優先</span>`
-        : (x.evalData.hasAnyDiscount
-          ? `<span class="badge badge-green">ETC割引 (-30%反映)</span>`
-          : `<span class="badge badge-amber">通常ETC料金</span>`);
-      const splitNote = splitNum > 1 ? `1人あたり 約${Math.round(x.total / splitNum).toLocaleString()}円（${splitNum}名）` : '燃料費 ＋ ETC料金';
-      const timeDetailStr = totalStayMin > 0
-        ? `走行${fmtMin(x.raw.min)}＋滞在${fmtMin(totalStayMin)}`
-        : fmtMin(x.raw.min);
+    async function fetchAllLegWeathers(result, apiKey) {
+      const tasks = [];
+      for (const stratKey of ["mix", "hwy"]) {
+        const strat = result[stratKey];
+        for (const leg of strat.legs) {
+          tasks.push(
+            (async () => {
+              try {
+                const coords = await resolveLatLngForPlace(leg.to, leg.endLatLng, apiKey);
+                if (!coords) return;
+                const w = await fetchHourlyWeatherAt(coords.lat, coords.lng, leg.arrTime);
+                leg.weather = w;
+              } catch (e) {
+                console.warn("Leg weather fetch skipped:", leg.to, e);
+              }
+            })()
+          );
+        }
+      }
+      await Promise.all(tasks);
+    }
 
-      return `
-        <div class="res-card ${isWin ? 'winner' : ''}">
-          ${isWin ? '<div class="winner-tag">🏆 時間コスパ最良</div>' : ''}
-          <div>
-            <div class="res-title">${x.name}</div>
-            <div class="res-time">${buildTimeText(x.raw.min + totalStayMin)}</div>
-            <div style="margin-bottom:6px;">${etcTag}</div>
-            <table class="res-table">
-              <tr><td>距離</td><td>${x.raw.distKm} km</td></tr>
-              <tr><td>所要時間</td><td>${timeDetailStr}</td></tr>
-              <tr><td>燃料費</td><td>約${x.fuelCost.toLocaleString()}円</td></tr>
-              <tr><td>高速代</td><td>${x.etcCost.toLocaleString()}円</td></tr>
-              <tr><td>下道比</td><td>${x.id === 'local' ? '基準ルート' : `-${x.savedMin}分 (+${x.diffCost.toLocaleString()}円)`}</td></tr>
-              <tr><td>時間コスパ</td><td>${x.id === 'local' ? 'コスト最安' : `${x.cph.toLocaleString()}円 / 1h短縮`}</td></tr>
-            </table>
-          </div>
-          <div class="res-total">
-            計 ${x.total.toLocaleString()}円
-            <small>${splitNote}</small>
-          </div>
-        </div>
+    function updateDestinationWeatherBanner(destName, arrTimeObj, weatherObj) {
+      const banner = document.getElementById("weatherBanner");
+      const m = arrTimeObj.getMonth() + 1;
+      const d = arrTimeObj.getDate();
+      const timeStr = formatTime(arrTimeObj);
+
+      document.getElementById("weatherTitle").textContent = `${destName} 最終到着予定（${m}/${d} ${timeStr}頃）の天気予報`;
+
+      if (weatherObj) {
+        document.getElementById("weatherIcon").textContent = weatherObj.icon;
+        document.getElementById("weatherDesc").textContent = `${weatherObj.text}（現地ピンポイント予報）`;
+        document.getElementById("weatherTemp").textContent = `気温 ${weatherObj.temp}℃`;
+        document.getElementById("weatherPop").textContent = `降水確率 ${weatherObj.pop}%`;
+        banner.classList.add("show");
+      } else {
+        document.getElementById("weatherIcon").textContent = "📅";
+        document.getElementById("weatherDesc").textContent = "予報対象期間外（過去日時または16日以上先）";
+        document.getElementById("weatherTemp").textContent = "気温 --℃";
+        document.getElementById("weatherPop").textContent = "降水確率 --%";
+        banner.classList.add("show");
+      }
+    }
+
+    function decodeWmoWeather(code) {
+      if (code === 0) return { icon: "☀️", text: "快晴" };
+      if (code === 1) return { icon: "🌤️", text: "晴れ" };
+      if (code === 2) return { icon: "⛅", text: "晴れ時々曇り" };
+      if (code === 3) return { icon: "☁️", text: "曇り" };
+      if (code === 45 || code === 48) return { icon: "🌫️", text: "霧" };
+      if (code >= 51 && code <= 57) return { icon: "🌦️", text: "霧雨" };
+      if (code >= 61 && code <= 67) return { icon: "☔", text: "雨" };
+      if (code >= 71 && code <= 77) return { icon: "❄️", text: "雪" };
+      if (code >= 80 && code <= 82) return { icon: "🌧️", text: "にわか雨" };
+      if (code >= 85 && code <= 86) return { icon: "🌨️", text: "にわか雪" };
+      if (code >= 95) return { icon: "⛈️", text: "雷雨" };
+      return { icon: "⛅", text: "晴れ時々曇り" };
+    }
+
+    /* ==========================================================================
+       9. 3ルート戦略比較カード描画
+       ========================================================================== */
+    function renderStrategyComparison(res) {
+      const wpCount = res.stayMins.length;
+      const legCount = res.mix.legs.length;
+      const totalStay = res.mix.totalStayMin;
+
+      document.getElementById("compareHeaderTitle").textContent =
+        `3ルート戦略比較（経由地${wpCount}ヶ所 / 全${legCount}区間 / 滞在計${formatDuration(totalStay)}）`;
+
+      const localBase = res.local;
+      const candidates = [
+        { key: "hwy", title: "全高速", data: res.hwy },
+        {
+          key: "mix",
+          title: `ミックス (${res.mixModes.map((m) => (m === "hwy" ? "高速" : "下道")).join("➔")})`,
+          data: res.mix
+        },
+        { key: "local", title: "全下道", data: res.local }
+      ];
+
+      // 時間コスパ（円 / 1h短縮）計算
+      candidates.forEach((c) => {
+        if (c.key === "local") {
+          c.savedMin = 0;
+          c.extraCost = 0;
+          c.cospaPerHour = Infinity;
+        } else {
+          c.savedMin = localBase.totalMoveMin - c.data.totalMoveMin;
+          c.extraCost = c.data.totalCost - localBase.totalCost;
+          c.cospaPerHour = c.savedMin > 0 ? Math.round(c.extraCost / (c.savedMin / 60)) : Infinity;
+        }
+      });
+
+      // 時間短縮効果が15分以上ある高速系の中で最も時間コスパが良いものを判定
+      let bestKey = null;
+      let bestScore = Infinity;
+      candidates.forEach((c) => {
+        if (c.key !== "local" && c.savedMin >= 15 && c.cospaPerHour < bestScore) {
+          bestScore = c.cospaPerHour;
+          bestKey = c.key;
+        }
+      });
+
+      const split = res.opts.splitCount;
+      const grid = document.getElementById("strategyCards");
+      grid.innerHTML = candidates
+        .map((c) => {
+          const d = c.data;
+          const isBest = c.key === bestKey;
+          const hasDisc = d.totalNormalToll > d.totalFinalToll;
+          const tagText =
+            c.key === "local"
+              ? "一般道優先"
+              : hasDisc
+              ? "ETC割引 (-30%反映)"
+              : "ETC通常料金";
+
+          const diffText =
+            c.key === "local"
+              ? "基準ルート"
+              : `${c.savedMin >= 0 ? "-" + c.savedMin : "+" + Math.abs(c.savedMin)}分 (${c.extraCost >= 0 ? "+" : ""}${c.extraCost.toLocaleString()}円)`;
+
+          const cospaText =
+            c.key === "local"
+              ? "コスト最安"
+              : c.savedMin > 0
+              ? `${c.cospaPerHour.toLocaleString()}円 / 1h短縮`
+              : "時間短縮なし";
+
+          const perPersonHtml =
+            split > 1
+              ? `<div style="font-size:12px; font-weight:800; color:#fde047;">1人あたり ${Math.round(d.totalCost / split).toLocaleString()}円（${split}人割）</div>`
+              : "";
+
+          return `
+            <div class="strat-card ${isBest ? "best" : ""}">
+              ${isBest ? `<div class="best-badge">🏆 時間コスパ最良</div>` : ""}
+              <div>
+                <div class="strat-name">${escapeHtml(c.title)}</div>
+                <div class="strat-time-range">${formatTime(d.startTime)}発 ➔ ${formatTime(d.endTime)}最終着</div>
+                <div class="strat-tag">${tagText}</div>
+
+                <table class="strat-table">
+                  <tr><td>距離</td><td>${d.totalDistKm.toFixed(1)} km</td></tr>
+                  <tr><td>所要時間</td><td>走行${formatDuration(d.totalMoveMin)}＋滞在${formatDuration(d.totalStayMin)}</td></tr>
+                  <tr><td>燃料費</td><td>約${d.fuelCost.toLocaleString()}円</td></tr>
+                  <tr><td>高速代</td><td>${d.totalFinalToll.toLocaleString()}円</td></tr>
+                  <tr><td>下道比</td><td>${diffText}</td></tr>
+                  <tr><td>時間コスパ</td><td>${cospaText}</td></tr>
+                </table>
+              </div>
+
+              <div class="strat-total-box">
+                <div>
+                  <div class="strat-total-price">計 ${d.totalCost.toLocaleString()}円</div>
+                  ${perPersonHtml}
+                </div>
+                <div class="strat-total-sub">燃料費 ＋ ETC料金</div>
+              </div>
+            </div>
+          `;
+        })
+        .join("");
+    }
+
+    /* ==========================================================================
+       10. 区間別タイムスケジュール（到着地天気バッジ付）・ETC割引内訳＆ナビ連携
+       ========================================================================== */
+    function switchDetailTab(tab) {
+      currentDetailTab = tab;
+      document.getElementById("tabMixDetail").classList.toggle("active", tab === "mix");
+      document.getElementById("tabHwyDetail").classList.toggle("active", tab === "hwy");
+      if (lastResult) {
+        renderDetailSection(lastResult, tab);
+      }
+    }
+
+    function renderDetailSection(res, tab) {
+      const hwy = res.hwy;
+      const mix = res.mix;
+      const target = tab === "mix" ? mix : hwy;
+      const labelName = tab === "mix" ? "ミックスルート" : "全高速ルート";
+
+      document.getElementById("tollSummaryBox").innerHTML = `
+        <div>【全高速ルート】 通常ETC: ${hwy.totalNormalToll.toLocaleString()}円 ➔ <span class="etc-disc">適用後: ${hwy.totalFinalToll.toLocaleString()}円</span></div>
+        <div>【ミックスルート（全${mix.legs.length}区間合計 / 滞在計 ${formatDuration(mix.totalStayMin)}）】 通常ETC: ${mix.totalNormalToll.toLocaleString()}円 ➔ <span class="etc-disc">適用後: ${mix.totalFinalToll.toLocaleString()}円</span></div>
       `;
-    }).join('');
 
-    // 区間別タイムスケジュール＆割引適用済みETC内訳の描画
-    const targetEval = currentDetailMode === 'hw' ? hwEval : mixEval;
-    const modeTitle = currentDetailMode === 'hw' ? '全高速ルート' : 'ミックスルート';
+      document.getElementById("legDetailTitle").textContent =
+        `▼ ${labelName} 区間別タイムテーブル＆適用ETC明細（到着時刻の現地天気付）`;
 
-    let detailHtml = `<strong>【全高速ルート】</strong> 通常ETC: ${hwEval.totalBaseToll.toLocaleString()}円 ➔ <strong style="color:var(--green);">適用後: ${hwEval.totalFinalToll.toLocaleString()}円</strong><br>`;
-    detailHtml += `<strong>【ミックスルート（全${mixEval.legItems.length}区間合計 / 滞在計 ${fmtMin(totalStayMin)}）】</strong> 通常ETC: ${mixEval.totalBaseToll.toLocaleString()}円 ➔ <strong style="color:var(--green);">適用後: ${mixEval.totalFinalToll.toLocaleString()}円</strong>`;
-    detailHtml += `<hr style="border:none; border-top:1px dashed #cbd5e1; margin:8px 0;">`;
-    detailHtml += `<div style="font-size:12px; font-weight:800; color:var(--navy); margin-bottom:4px;">▼ ${modeTitle} 区間別タイムテーブル＆適用ETC明細</div>`;
+      const listEl = document.getElementById("legTimelineList");
+      listEl.innerHTML = target.legs
+        .map((leg) => {
+          let etcHtml = "ETC 0円";
+          if (leg.isHwy) {
+            if (leg.normalToll > leg.finalToll) {
+              etcHtml = `<span class="etc-disc">${leg.discountLabel} ETC ${leg.finalToll.toLocaleString()}円</span> <span class="etc-orig">(通常${leg.normalToll.toLocaleString()}円)</span>`;
+            } else {
+              etcHtml = `ETC ${leg.finalToll.toLocaleString()}円`;
+            }
+          }
 
-    targetEval.legItems.forEach((item, i) => {
-      const leg = item.leg;
-      let etcDisplayHtml = '';
-      if (!leg.isHw) {
-        etcDisplayHtml = `ETC 0円`;
-      } else if (item.isDiscounted && item.finalToll < item.baseToll) {
-        etcDisplayHtml = `<span class="leg-etc-disc">${item.discountLabel}適用 ETC ${item.finalToll.toLocaleString()}円</span><span class="leg-etc-orig">(通常${item.baseToll.toLocaleString()}円)</span>`;
-      } else {
-        etcDisplayHtml = `通常ETC ${item.baseToll.toLocaleString()}円`;
+          const stayHtml =
+            leg.stayMin > 0
+              ? `<span class="stay-pill">⏱ 滞在${leg.stayMin}分 ➔ ${formatTime(leg.nextDepTime)}発</span>`
+              : "";
+
+          const weatherHtml = leg.weather
+            ? `<span class="leg-weather-pill">${leg.weather.icon} ${escapeHtml(leg.to)}到着時: ${leg.weather.text} ${leg.weather.temp}℃ / 降水${leg.weather.pop}%</span>`
+            : "";
+
+          return `
+            <li class="leg-item">
+              <div class="leg-top">
+                <span class="time-pill">${formatTime(leg.depTime)}発 ➔ ${formatTime(leg.arrTime)}着</span>
+                <span class="mode-pill ${leg.isHwy ? "" : "local"}">区間${leg.index}（${leg.isHwy ? "高速" : "下道"}）</span>
+                <strong>${escapeHtml(leg.from)} ➔ ${escapeHtml(leg.to)}</strong>
+              </div>
+              <div style="color:var(--text-muted); font-size:12px; font-weight:700;">
+                （${leg.distanceKm.toFixed(1)}km / 移動${formatDuration(leg.durationMin)} / ${etcHtml}）
+              </div>
+              <div>
+                ${stayHtml}
+                ${weatherHtml}
+              </div>
+            </li>
+          `;
+        })
+        .join("");
+
+      // 区間別ナビ開始ボタン
+      document.getElementById("naviSectionTitle").textContent =
+        `▼ ${labelName} 区間別ナビ開始（全${target.legs.length}区間）`;
+
+      const legNaviEl = document.getElementById("legNaviGrid");
+      let naviHtml = target.legs
+        .map((leg) => {
+          const url = buildGoogleMapsDirUrl(leg.from, leg.to, [], !leg.isHwy);
+          return `<a class="btn-navi" href="${url}" target="_blank" rel="noopener">区間${leg.index} を開始（${escapeHtml(leg.from)} ➔ ${escapeHtml(leg.to)}）</a>`;
+        })
+        .join("");
+
+      const allWaypoints = res.points.slice(1, -1);
+      const bulkMixUrl = buildGoogleMapsDirUrl(res.points[0], res.points[res.points.length - 1], allWaypoints, false);
+      naviHtml += `<a class="btn-navi full" href="${bulkMixUrl}" target="_blank" rel="noopener">全経由地まとめてGoogleマップで開く</a>`;
+      legNaviEl.innerHTML = naviHtml;
+
+      // 通常ルート一括ナビ
+      const bulkHwyUrl = buildGoogleMapsDirUrl(res.points[0], res.points[res.points.length - 1], allWaypoints, false);
+      const bulkLocalUrl = buildGoogleMapsDirUrl(res.points[0], res.points[res.points.length - 1], allWaypoints, true);
+      document.getElementById("bulkNaviGrid").innerHTML = `
+        <a class="btn-navi dark" href="${bulkHwyUrl}" target="_blank" rel="noopener">全高速優先（経由地含む）でナビ開始</a>
+        <a class="btn-navi dark" href="${bulkLocalUrl}" target="_blank" rel="noopener">全下道優先（経由地含む）でナビ開始</a>
+      `;
+    }
+
+    function buildGoogleMapsDirUrl(origin, destination, waypointsArr, avoidHighways) {
+      const params = new URLSearchParams();
+      params.set("api", "1");
+      params.set("origin", origin);
+      params.set("destination", destination);
+      params.set("travelmode", "driving");
+      if (waypointsArr && waypointsArr.length > 0) {
+        params.set("waypoints", waypointsArr.join("|"));
+      }
+      if (avoidHighways) {
+        params.set("avoid", "highways,tolls");
+      }
+      return `https://www.google.com/maps/dir/?${params.toString()}`;
+    }
+
+    /* ==========================================================================
+       11. Google Maps JS API & ポリライン・ピン・渋滞レイヤー描画
+       ========================================================================== */
+    function ensureGoogleMapsLoaded(apiKey) {
+      if (window.google && window.google.maps && window.google.maps.geometry) {
+        return Promise.resolve();
+      }
+      if (mapsScriptLoaded) {
+        return new Promise((resolve) => {
+          const timer = setInterval(() => {
+            if (window.google && window.google.maps && window.google.maps.geometry) {
+              clearInterval(timer);
+              resolve();
+            }
+          }, 100);
+        });
+      }
+      mapsScriptLoaded = true;
+      return new Promise((resolve, reject) => {
+        const script = document.createElement("script");
+        script.src = `https://maps.googleapis.com/maps/api/js?key=${encodeURIComponent(apiKey)}&libraries=geometry&language=ja`;
+        script.async = true;
+        script.onload = () => resolve();
+        script.onerror = () => reject(new Error("Google Maps JavaScript API の読み込みに失敗しました"));
+        document.head.appendChild(script);
+      });
+    }
+
+    function toggleTrafficLayer() {
+      isTrafficOn = !isTrafficOn;
+      const btn = document.getElementById("btnTrafficToggle");
+      btn.textContent = `🚦 渋滞線：${isTrafficOn ? "ON" : "OFF"}`;
+      btn.classList.toggle("active", isTrafficOn);
+      if (trafficLayer && gMap) {
+        trafficLayer.setMap(isTrafficOn ? gMap : null);
+      }
+    }
+
+    function switchMapRoute(mode) {
+      currentMapMode = mode;
+      document.getElementById("btnMapMix").classList.toggle("active", mode === "mix");
+      document.getElementById("btnMapHwy").classList.toggle("active", mode === "hwy");
+      document.getElementById("btnMapLocal").classList.toggle("active", mode === "local");
+      if (lastResult) {
+        renderMapRoutes(lastResult, mode);
+      }
+    }
+
+    function renderMapRoutes(res, mode) {
+      const mapEl = document.getElementById("map");
+      if (!gMap) {
+        gMap = new google.maps.Map(mapEl, {
+          center: { lat: 35.248, lng: 136.78 },
+          zoom: 10,
+          mapTypeControl: false,
+          streetViewControl: false,
+          fullscreenControl: true
+        });
+        trafficLayer = new google.maps.TrafficLayer();
       }
 
-      const stayBadge = item.stayMin > 0
-        ? `<span class="stay-pill">⏱ 滞在${item.stayMin}分 ➔ ${item.departNextStr}発</span>`
-        : '';
+      trafficLayer.setMap(isTrafficOn ? gMap : null);
 
-      detailHtml += `・<span class="leg-time-pill">${item.startStr}発 ➔ ${item.arriveStr}着</span> <strong>区間${i + 1}（${leg.isHw ? '高速' : '下道'}）</strong>: ${escapeHtml(leg.fromRaw)} ➔ ${escapeHtml(leg.toRaw)} （${leg.distKm}km / 移動${fmtMin(leg.min)} / ${etcDisplayHtml}）${stayBadge}<br>`;
-    });
+      // 既存ポリライン・マーカー削除
+      mapPolylines.forEach((p) => p.setMap(null));
+      mapPolylines = [];
+      mapMarkers.forEach((m) => m.setMap(null));
+      mapMarkers = [];
 
-    document.getElementById('toll-detail-text').innerHTML = detailHtml;
-  }
+      const strat = res[mode];
+      const bounds = new google.maps.LatLngBounds();
 
-  function buildTimeText(totalTripMin) {
-    const mode = document.getElementById('time-mode').value;
-    const t = document.getElementById('drive-time').value || '09:00';
-    const [hh, mm] = t.split(':').map(Number);
-    const base = hh * 60 + mm;
-    return mode === 'arrive'
-      ? `${formatClockMin(base - totalTripMin)}発 ➔ ${formatClockMin(base)}最終着`
-      : `${formatClockMin(base)}発 ➔ ${formatClockMin(base + totalTripMin)}最終着`;
-  }
+      strat.legs.forEach((leg, idx) => {
+        if (leg.encodedPolyline && google.maps.geometry && google.maps.geometry.encoding) {
+          const path = google.maps.geometry.encoding.decodePath(leg.encodedPolyline);
+          path.forEach((pt) => bounds.extend(pt));
 
-  function fmtMin(m) {
-    if (!m || m <= 0) return '0分';
-    const h = Math.floor(m / 60);
-    const r = m % 60;
-    return h > 0 ? `${h}時間${r}分` : `${r}分`;
-  }
+          const strokeColor = leg.isHwy ? "#2563eb" : "#f97316";
+          const poly = new google.maps.Polyline({
+            path,
+            geodesic: true,
+            strokeColor,
+            strokeOpacity: 0.9,
+            strokeWeight: 6,
+            map: gMap
+          });
+          mapPolylines.push(poly);
 
-  function updateNavigationButtons(origin, activeWps, dest) {
-    const o = encodeURIComponent(origin);
-    const d = encodeURIComponent(dest);
+          // スタート地点マーカー (S)
+          if (idx === 0 && path.length > 0) {
+            addPinMarker(path[0], "S", "#16a34a", `出発: ${leg.from}`);
+          }
+          // 経由地・ゴールマーカー (1〜5, G)
+          if (path.length > 0) {
+            const isLast = idx === strat.legs.length - 1;
+            const label = isLast ? "G" : String(idx + 1);
+            const color = isLast ? "#dc2626" : "#0f172a";
+            addPinMarker(path[path.length - 1], label, color, `${isLast ? "目的地" : "経由地" + (idx + 1)}: ${leg.to}`);
+          }
+        }
+      });
 
-    const points = [origin, ...activeWps.map(w => w.raw), dest];
-    const navWrap = document.getElementById('dynamic-leg-nav-links');
-    document.getElementById('mix-nav-header').textContent = `▼ ミックスルート 区間別ナビ開始（全${points.length - 1}区間）`;
-
-    let legButtonsHtml = '';
-    for (let i = 0; i < points.length - 1; i++) {
-      const fromEnc = encodeURIComponent(points[i]);
-      const toEnc = encodeURIComponent(points[i + 1]);
-      const url = `https://www.google.com/maps/dir/?api=1&origin=${fromEnc}&destination=${toEnc}&travelmode=driving`;
-      legButtonsHtml += `<a href="${url}" target="_blank" class="navi-btn navi-gmap">区間${i + 1} を開始（${escapeHtml(points[i])} ➔ ${escapeHtml(points[i + 1])}）</a>`;
+      if (!bounds.isEmpty()) {
+        gMap.fitBounds(bounds);
+      }
     }
-    navWrap.innerHTML = legButtonsHtml;
 
-    const wpParam = activeWps.length > 0
-      ? `&waypoints=${activeWps.map(w => encodeURIComponent(w.raw)).join('|')}`
-      : '';
+    function addPinMarker(position, labelText, bgColor, titleText) {
+      const svgPin = `<svg xmlns="http://www.w3.org/2000/svg" width="34" height="42" viewBox="0 0 34 42">
+        <path d="M17 0C7.6 0 0 7.6 0 17c0 12.7 17 25 17 25s17-12.3 17-25C34 7.6 26.4 0 17 0z" fill="${bgColor}"/>
+        <circle cx="17" cy="16" r="11" fill="#ffffff"/>
+        <text x="17" y="21" text-anchor="middle" font-size="13" font-weight="bold" font-family="sans-serif" fill="${bgColor}">${labelText}</text>
+      </svg>`;
 
-    document.getElementById('nav-mix-all').href = `https://www.google.com/maps/dir/?api=1&origin=${o}&destination=${d}${wpParam}&travelmode=driving`;
-    document.getElementById('nav-full-hw').href = `https://www.google.com/maps/dir/?api=1&origin=${o}&destination=${d}${wpParam}&travelmode=driving`;
-    document.getElementById('nav-full-local').href = `https://www.google.com/maps/dir/?api=1&origin=${o}&destination=${d}${wpParam}&avoid=highways,tolls&travelmode=driving`;
-  }
-</script>
+      const marker = new google.maps.Marker({
+        position,
+        map: gMap,
+        title: titleText,
+        icon: {
+          url: "data:image/svg+xml;charset=utf-8," + encodeURIComponent(svgPin),
+          scaledSize: new google.maps.Size(34, 42),
+          anchor: new google.maps.Point(17, 42)
+        }
+      });
+      mapMarkers.push(marker);
+    }
+
+    /* ==========================================================================
+       12. ユーティリティ
+       ========================================================================== */
+    function formatTime(dt) {
+      const hh = String(dt.getHours()).padStart(2, "0");
+      const mm = String(dt.getMinutes()).padStart(2, "0");
+      return `${hh}:${mm}`;
+    }
+
+    function formatDuration(totalMin) {
+      const m = Math.max(0, Math.round(totalMin));
+      const h = Math.floor(m / 60);
+      const rem = m % 60;
+      if (h > 0 && rem > 0) return `${h}時間${rem}分`;
+      if (h > 0) return `${h}時間`;
+      return `${rem}分`;
+    }
+
+    function escapeHtml(str) {
+      return String(str || "")
+        .replace(/&/g, "&amp;")
+        .replace(/</g, "&lt;")
+        .replace(/>/g, "&gt;")
+        .replace(/"/g, "&quot;");
+    }
+
+    function escapeJs(str) {
+      return String(str || "").replace(/\\/g, "\\\\").replace(/'/g, "\\'");
+    }
+
+    // 初期化実行
+    window.addEventListener("DOMContentLoaded", () => {
+      loadSettings();
+      setNowDateTime();
+    });
+  </script>
 </body>
 </html>
