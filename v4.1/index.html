@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
-  <title>ROUTE TACTICS V4.2 | ルート・タクティクス</title>
+  <title>ROUTE TACTICS V4.3 | ルート・タクティクス</title>
   <!-- 日本の祝日判定ライブラリ -->
   <script src="https://cdn.jsdelivr.net/npm/@holiday-jp/holiday_jp@2.4.5/release/holiday_jp.min.js"></script>
   <style>
@@ -27,7 +27,7 @@
     * { box-sizing: border-box; font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Hiragino Sans", "Noto Sans JP", sans-serif; }
     body { margin: 0; background: var(--bg); color: var(--text); font-size: 14px; line-height: 1.5; }
     
-    /* トップヘッダー（V4.1デザイン継承） */
+    /* トップヘッダー */
     .top-bar {
       background: var(--header-bg); color: #fff; padding: 12px 16px;
       border-bottom: 3px solid var(--accent);
@@ -50,7 +50,7 @@
       padding: 16px; margin-bottom: 16px; box-shadow: 0 1px 3px rgba(0,0,0,0.04);
     }
     .sec-header {
-      display: flex; align-items: center; justify-content: space-between;
+      display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 8px;
       margin-bottom: 12px; padding-left: 10px; border-left: 4px solid var(--accent);
     }
     .sec-title { font-size: 14px; font-weight: 800; color: var(--navy); }
@@ -82,12 +82,13 @@
     .btn-accent:hover { background: var(--accent-dark); }
     .btn-chip { background: #f1f5f9; border: 1px solid #cbd5e1; color: var(--navy); padding: 5px 10px; border-radius: 6px; font-size: 12px; font-weight: 700; cursor: pointer; }
     .btn-chip:hover { background: #e2e8f0; }
+    .btn-chip.active { background: var(--navy); color: #fff; border-color: var(--navy); }
 
     .chip-row { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 6px; }
     .collapsible-box { display: none; background: #f8fafc; border: 1px solid var(--border); border-radius: 8px; padding: 12px; margin-top: 8px; }
     .collapsible-box.open { display: block; }
 
-    /* ETC割引コントロールボックス（V4.2新装備） */
+    /* ETC割引コントロールボックス */
     .etc-panel {
       background: #f8fafc; border: 1px solid #cbd5e1; border-radius: 8px;
       padding: 10px 12px; margin-top: 10px;
@@ -111,6 +112,19 @@
       background: var(--amber-bg); color: #92400e; border: 1px solid #fcd34d; display: none;
     }
 
+    /* 天気予報バナー（V4.1継承・強化） */
+    .weather-banner {
+      display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 10px;
+      background: linear-gradient(135deg, #0f172a 0%, #1e3a8a 100%);
+      color: #fff; border-radius: 10px; padding: 12px 16px; margin-bottom: 14px;
+    }
+    .weather-main { display: flex; align-items: center; gap: 12px; }
+    .weather-icon { font-size: 28px; line-height: 1; }
+    .weather-title { font-size: 11px; color: #93c5fd; font-weight: 700; letter-spacing: 0.04em; }
+    .weather-desc { font-size: 15px; font-weight: 800; }
+    .weather-metrics { display: flex; gap: 12px; font-size: 13px; font-weight: 700; }
+    .weather-pill { background: rgba(255,255,255,0.12); padding: 4px 10px; border-radius: 6px; }
+
     /* 比較カード */
     .res-card {
       background: #fff; border: 1px solid var(--border); border-radius: 10px;
@@ -131,6 +145,17 @@
       text-align: right; font-size: 22px; font-weight: 900; color: var(--accent);
     }
     .res-total small { display: block; font-size: 11px; color: var(--muted); font-weight: 500; }
+
+    /* マップエリア */
+    .map-toolbar {
+      display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap;
+      gap: 8px; margin-bottom: 10px;
+    }
+    .map-frame-box {
+      width: 100%; height: 360px; border-radius: 8px; overflow: hidden;
+      border: 1px solid #cbd5e1; background: #e2e8f0; position: relative;
+    }
+    #google-map-canvas { width: 100%; height: 100%; }
 
     .detail-box {
       background: #f8fafc; border: 1px solid var(--border); border-radius: 8px;
@@ -153,9 +178,9 @@
         <div class="brand-title">
           <div class="brand-bar"></div>
           ROUTE TACTICS
-          <span class="ver-pill">V4.2</span>
+          <span class="ver-pill">V4.3</span>
         </div>
-        <div class="brand-sub">ルート・タクティクス｜MULTI-SOURCE TRAFFIC, TOLL &amp; ETC HOLIDAY ENGINE</div>
+        <div class="brand-sub">ルート・タクティクス｜TRAFFIC MAP, WEATHER, TOLL &amp; ETC HOLIDAY ENGINE</div>
       </div>
       <div class="user-area">
         <span class="user-badge" id="user-display">👤 JUN</span>
@@ -220,12 +245,12 @@
       </div>
 
       <button type="button" class="btn btn-outline" onclick="toggleBox('api-box')">
-        🚦 APIキー設定（Google Routes API / TomTom 渋滞精度向上）
+        🚦 APIキー設定（Google Maps JS / Routes API / TomTom）
       </button>
       <div id="api-box" class="collapsible-box">
         <div class="grid-2">
           <div>
-            <label>Google Maps API Key（Routes API有効）</label>
+            <label>Google Maps API Key（Maps JS &amp; Routes API有効）</label>
             <input type="password" id="gmaps-key" placeholder="AIzaSy..." />
           </div>
           <div>
@@ -233,6 +258,9 @@
             <input type="password" id="tomtom-key" placeholder="任意入力" />
           </div>
         </div>
+        <small style="color:var(--muted); display:block; margin-top:6px;">
+          ※天気予報（Open-Meteo）はAPIキー不要で自動取得されます。地図の渋滞線表示にはGoogle Maps APIキーが必要です。
+        </small>
       </div>
 
       <button type="button" class="btn btn-navy" onclick="saveAllSettings()">
@@ -286,7 +314,7 @@
       <div id="season-alert" class="alert-box"></div>
 
       <div class="note-bar">
-        渋滞・時間根拠: Google Routes API（渋滞考慮＋区間別混雑度解析）｜ETC料金は祝日判定＋休日割引補正エンジン連動
+        渋滞・時間根拠: Google Routes API ＋ TrafficLayer｜ETC料金: 祝日判定＋休日割引補正エンジン｜天気: Open-Meteo 時間別予報
       </div>
     </div>
 
@@ -337,18 +365,57 @@
       </div>
 
       <button type="button" class="btn btn-accent" onclick="runComparison()">
-        ルート・渋滞・コスト比較を実行
+        ルート・渋滞・天気・コスト比較を実行
       </button>
     </div>
 
     <!-- 結果表示エリア -->
     <div id="result-section" style="display:none;">
+      
+      <!-- 到着時ピンポイント天気予報バナー（V4.1復活・強化） -->
+      <div class="weather-banner" id="weather-banner">
+        <div class="weather-main">
+          <div class="weather-icon" id="w-icon">⛅</div>
+          <div>
+            <div class="weather-title" id="w-title">目的地 到着予定時刻のピンポイント天気予報</div>
+            <div class="weather-desc" id="w-desc">気象データ取得中...</div>
+          </div>
+        </div>
+        <div class="weather-metrics">
+          <div class="weather-pill" id="w-temp">気温 --℃</div>
+          <div class="weather-pill" id="w-pop">降水確率 --%</div>
+        </div>
+      </div>
+
       <div class="sec-header">
         <div class="sec-title">3ルート戦略比較 <span id="result-subtitle"></span></div>
         <span id="api-status-badge" class="badge badge-blue">計算完了</span>
       </div>
 
       <div class="grid-3" id="cards-grid"></div>
+
+      <!-- Googleマップ埋め込み表示（渋滞線ON/OFF付き・V4.1復活） -->
+      <div class="card" style="margin-top: 16px;">
+        <div class="sec-header">
+          <div class="sec-title">🗺️ ルート＆リアルタイム渋滞マップ <span>Google Maps 埋め込み</span></div>
+          <button type="button" id="traffic-toggle-btn" class="btn-chip active" onclick="toggleTrafficLayer()">
+            🚦 渋滞線：ON
+          </button>
+        </div>
+
+        <div class="map-toolbar">
+          <div class="chip-row" style="margin:0;">
+            <button type="button" class="btn-chip active" id="map-tab-hw" onclick="switchMapRoute('hw')">全高速ルート表示</button>
+            <button type="button" class="btn-chip" id="map-tab-mix" onclick="switchMapRoute('mix')">ミックスルート表示</button>
+            <button type="button" class="btn-chip" id="map-tab-local" onclick="switchMapRoute('local')">全下道ルート表示</button>
+          </div>
+          <span id="map-mode-note" style="font-size:11px; color:var(--muted);"></span>
+        </div>
+
+        <div class="map-frame-box">
+          <div id="google-map-canvas"></div>
+        </div>
+      </div>
 
       <!-- 有料区間詳細・ナビ開始 -->
       <div class="card" style="margin-top: 14px;">
@@ -377,6 +444,13 @@
 
 <script>
   let cachedRoutes = null;
+  let gMapInstance = null;
+  let directionsService = null;
+  let directionsRenderer = null;
+  let trafficLayer = null;
+  let isTrafficOn = true;
+  let currentMapRouteType = 'hw';
+  let loadedMapApiKey = '';
 
   window.addEventListener('DOMContentLoaded', () => {
     loadAllSettings();
@@ -424,7 +498,6 @@
     const isWeekend = (dow === 0 || dow === 6);
     const isHoliday = (typeof holiday_jp !== 'undefined') && holiday_jp.isHoliday(dt);
 
-    // NEXCO休日割引適用除外シーズン（年末年始 12/30-1/3, GW 5/3-5/5, お盆 8/11-8/16）
     const md = m * 100 + d;
     const isBlackout = (md >= 1230 || md <= 103) || (md >= 503 && md <= 505) || (md >= 811 && md <= 816);
 
@@ -505,7 +578,6 @@
     );
   }
 
-  // IC直接入力の0円化防止補正
   function snapIcExit() {
     const el = document.getElementById('waypoint-input');
     if (el.value && !el.value.includes('出口')) {
@@ -522,7 +594,6 @@
     return t;
   }
 
-  // 設定の保存・復元
   function saveAllSettings(silent = false) {
     const obj = {
       user: document.getElementById('user-display').textContent,
@@ -538,13 +609,13 @@
       gmaps: document.getElementById('gmaps-key').value,
       tomtom: document.getElementById('tomtom-key').value
     };
-    localStorage.setItem('route_tactics_v42', JSON.stringify(obj));
+    localStorage.setItem('route_tactics_v43', JSON.stringify(obj));
     renderPlaceChips();
     if (!silent) alert('設定をこの端末に保存しました。');
   }
 
   function loadAllSettings() {
-    const raw = localStorage.getItem('route_tactics_v42');
+    const raw = localStorage.getItem('route_tactics_v43') || localStorage.getItem('route_tactics_v42');
     if (!raw) return;
     try {
       const obj = JSON.parse(raw);
@@ -563,7 +634,7 @@
     } catch (e) {}
   }
 
-  // 比較実行
+  // メイン比較実行
   async function runComparison() {
     const origin = document.getElementById('origin-input').value.trim();
     const wpRaw = document.getElementById('waypoint-input').value.trim();
@@ -589,7 +660,7 @@
           wpApi ? callRoutesApi(gmapsKey, wpApi, dest, !leg2IsHw) : null
         ]);
 
-        // 【V4.2バグ修正】IC直接指定で高速料金が0円になった場合のフォールバック按分計算
+        // IC直接指定時の0円バグフォールバック補正
         let mixToll = (leg1 ? leg1.toll : 0) + (leg2 ? leg2.toll : 0);
         let wasFallback = false;
         if (wpRaw && (leg1IsHw || leg2IsHw) && mixToll === 0 && fullHw.toll > 0) {
@@ -600,7 +671,7 @@
         }
 
         cachedRoutes = {
-          origin, wpRaw, dest, leg1IsHw, leg2IsHw,
+          origin, wpRaw, wpApi, dest, leg1IsHw, leg2IsHw,
           fullHw,
           fullLocal,
           mix: wpRaw ? {
@@ -614,16 +685,20 @@
         statusBadge.className = 'badge badge-green';
       } catch (e) {
         alert('Routes APIエラー: ' + e.message + '\nシミュレーション値で表示します。');
-        setDemoData(origin, wpRaw, dest, leg1IsHw, leg2IsHw);
+        setDemoData(origin, wpRaw, wpApi, dest, leg1IsHw, leg2IsHw);
       }
     } else {
-      setDemoData(origin, wpRaw, dest, leg1IsHw, leg2IsHw);
+      setDemoData(origin, wpRaw, wpApi, dest, leg1IsHw, leg2IsHw);
       statusBadge.textContent = 'シミュレーション表示（APIキー未設定）';
       statusBadge.className = 'badge badge-amber';
     }
 
     updateNavigationButtons(origin, wpRaw, dest);
     recalcIfReady();
+
+    // 天気予報取得 & Googleマップ描画を並行実行
+    fetchDestinationWeather(dest, cachedRoutes.fullHw.min);
+    renderEmbeddedMap(gmapsKey, origin, wpApi, dest);
   }
 
   async function callRoutesApi(apiKey, origin, destination, avoidHighways) {
@@ -665,9 +740,9 @@
     return { distKm, min, toll };
   }
 
-  function setDemoData(origin, wpRaw, dest, leg1IsHw, leg2IsHw) {
+  function setDemoData(origin, wpRaw, wpApi, dest, leg1IsHw, leg2IsHw) {
     cachedRoutes = {
-      origin, wpRaw, dest, leg1IsHw, leg2IsHw,
+      origin, wpRaw, wpApi, dest, leg1IsHw, leg2IsHw,
       fullHw: { distKm: 60.3, min: 66, toll: 1760 },
       fullLocal: { distKm: 57.4, min: 97, toll: 0 },
       mix: wpRaw ? {
@@ -678,15 +753,179 @@
     };
   }
 
-  // 割引計算（休日割引 -30% ＆ 都市高速除外オプション対応）
-  function calcFinalEtc(rawToll, distKm) {
+  // ==========================================
+  // 到着時のピンポイント天気予報（Open-Meteo API）
+  // ==========================================
+  async function fetchDestinationWeather(destName, durationMin) {
+    const wTitle = document.getElementById('w-title');
+    const wDesc = document.getElementById('w-desc');
+    const wTemp = document.getElementById('w-temp');
+    const wPop = document.getElementById('w-pop');
+    const wIcon = document.getElementById('w-icon');
+
+    const dateStr = document.getElementById('drive-date').value;
+    const timeStr = document.getElementById('drive-time').value || '12:00';
+    const mode = document.getElementById('time-mode').value;
+
+    // 到着予定時刻（ISO日時）を算出
+    const [yy, mm, dd] = dateStr.split('-').map(Number);
+    const [hh, min] = timeStr.split(':').map(Number);
+    const dt = new Date(yy, mm - 1, dd, hh, min);
+    if (mode === 'depart') {
+      dt.setMinutes(dt.getMinutes() + durationMin);
+    }
+    const targetIsoHour = `${dt.getFullYear()}-${String(dt.getMonth() + 1).padStart(2, '0')}-${String(dt.getDate()).padStart(2, '0')}T${String(dt.getHours()).padStart(2, '0')}:00`;
+    const dispTime = `${dt.getMonth() + 1}/${dt.getDate()} ${String(dt.getHours()).padStart(2, '0')}:${String(dt.getMinutes()).padStart(2, '0')}頃`;
+
+    wTitle.textContent = `${destName} 到着予定（${dispTime}）の天気予報`;
+
+    try {
+      // 1. 地名から緯度経度を検索（Nominatim / OpenStreetMap）
+      const geoRes = await fetch(`https://nominatim.openstreetmap.org/search?format=json&limit=1&q=${encodeURIComponent(destName)}`);
+      const geoData = await geoRes.json();
+      // 施設名でヒットしない場合は中部圏代表座標（愛知県周辺）にフォールバック
+      const lat = geoData?.[0]?.lat || 35.35;
+      const lon = geoData?.[0]?.lon || 137.18;
+
+      // 2. Open-Meteo APIから1時間ごとの予報を取得
+      const meteoUrl = `https://api.open-meteo.com/v1/forecast?latitude=${lat}&longitude=${lon}&hourly=temperature_2m,precipitation_probability,weathercode&timezone=Asia%2FTokyo&forecast_days=14`;
+      const meteoRes = await fetch(meteoUrl);
+      const meteo = await meteoRes.json();
+
+      const idx = meteo.hourly?.time?.indexOf(targetIsoHour);
+      if (idx !== undefined && idx !== -1) {
+        const temp = meteo.hourly.temperature_2m[idx];
+        const pop = meteo.hourly.precipitation_probability[idx];
+        const code = meteo.hourly.weathercode[idx];
+        const info = decodeWmoWeather(code);
+
+        wIcon.textContent = info.icon;
+        wDesc.textContent = `${info.label}（${geoData?.[0] ? '現地ピンポイント予報' : '周辺エリア予報'}）`;
+        wTemp.textContent = `気温 ${temp}℃`;
+        wPop.textContent = `降水確率 ${pop}%`;
+      } else {
+        wIcon.textContent = '📅';
+        wDesc.textContent = '予報対象期間外（14日先まで取得可能）';
+        wTemp.textContent = '気温 --℃';
+        wPop.textContent = '降水確率 --%';
+      }
+    } catch (e) {
+      wIcon.textContent = '🌤️';
+      wDesc.textContent = '天気データの取得をスキップしました';
+      wTemp.textContent = '気温 --℃';
+      wPop.textContent = '降水確率 --%';
+    }
+  }
+
+  function decodeWmoWeather(code) {
+    if (code === 0) return { icon: '☀️', label: '快晴' };
+    if (code <= 3) return { icon: '⛅', label: '晴れ時々曇り' };
+    if (code <= 48) return { icon: '🌫️', label: '霧・もや' };
+    if (code <= 57) return { icon: '🌦️', label: '霧雨' };
+    if (code <= 67) return { icon: '☔', label: '雨' };
+    if (code <= 77) return { icon: '❄️', label: '雪' };
+    if (code <= 82) return { icon: '🌧️', label: 'にわか雨' };
+    if (code >= 95) return { icon: '⛈️', label: '雷雨' };
+    return { icon: '☁️', label: '曇り' };
+  }
+
+  // ==========================================
+  // Googleマップ埋め込み表示（渋滞線ON/OFF付き）
+  // ==========================================
+  function renderEmbeddedMap(apiKey, origin, wpApi, dest) {
+    const canvas = document.getElementById('google-map-canvas');
+    const note = document.getElementById('map-mode-note');
+
+    if (!apiKey) {
+      // APIキー未設定時はGoogleマップ標準の埋め込みiframeでフォールバック表示
+      note.textContent = '※APIキー未設定のため簡易プレビュー表示中（APIキー設定で渋滞線・3ルート切替が有効化）';
+      const q = encodeURIComponent(`${origin} から ${dest}`);
+      canvas.innerHTML = `<iframe width="100%" height="100%" frameborder="0" style="border:0" src="https://maps.google.com/maps?q=${q}&output=embed"></iframe>`;
+      return;
+    }
+
+    note.textContent = 'Google Maps JS TrafficLayer 連動中';
+
+    const initAndDraw = () => {
+      if (!gMapInstance) {
+        gMapInstance = new google.maps.Map(canvas, {
+          zoom: 10,
+          center: { lat: 35.25, lng: 136.90 },
+          mapTypeControl: false,
+          streetViewControl: false
+        });
+        directionsService = new google.maps.DirectionsService();
+        directionsRenderer = new google.maps.DirectionsRenderer({ map: gMapInstance });
+        trafficLayer = new google.maps.TrafficLayer();
+        if (isTrafficOn) trafficLayer.setMap(gMapInstance);
+      }
+      drawSelectedRouteOnMap();
+    };
+
+    if (window.google && window.google.maps && loadedMapApiKey === apiKey) {
+      initAndDraw();
+    } else {
+      loadedMapApiKey = apiKey;
+      canvas.innerHTML = '';
+      const script = document.createElement('script');
+      script.src = `https://maps.googleapis.com/maps/api/js?key=${encodeURIComponent(apiKey)}&language=ja&region=JP`;
+      script.async = true;
+      script.onload = initAndDraw;
+      document.head.appendChild(script);
+    }
+  }
+
+  function switchMapRoute(type) {
+    currentMapRouteType = type;
+    ['hw', 'mix', 'local'].forEach(t => {
+      document.getElementById(`map-tab-${t}`).classList.toggle('active', t === type);
+    });
+    drawSelectedRouteOnMap();
+  }
+
+  function toggleTrafficLayer() {
+    isTrafficOn = !isTrafficOn;
+    const btn = document.getElementById('traffic-toggle-btn');
+    btn.textContent = isTrafficOn ? '🚦 渋滞線：ON' : '🚦 渋滞線：OFF';
+    btn.classList.toggle('active', isTrafficOn);
+    if (trafficLayer && gMapInstance) {
+      trafficLayer.setMap(isTrafficOn ? gMapInstance : null);
+    }
+  }
+
+  function drawSelectedRouteOnMap() {
+    if (!directionsService || !directionsRenderer || !cachedRoutes) return;
+    const { origin, wpApi, dest } = cachedRoutes;
+
+    const req = {
+      origin,
+      destination: dest,
+      travelMode: google.maps.TravelMode.DRIVING,
+      avoidHighways: currentMapRouteType === 'local',
+      avoidTolls: currentMapRouteType === 'local'
+    };
+
+    if (currentMapRouteType === 'mix' && wpApi) {
+      req.waypoints = [{ location: wpApi, stopover: true }];
+    }
+
+    directionsService.route(req, (result, status) => {
+      if (status === 'OK') {
+        directionsRenderer.setDirections(result);
+      }
+    });
+  }
+
+  // ==========================================
+  // 割引計算＆カード描画
+  // ==========================================
+  function calcFinalEtc(rawToll) {
     if (!rawToll || rawToll <= 0) return 0;
     const applyHoliday = document.getElementById('etc-holiday-chk').checked;
     const excludeUrban = document.getElementById('etc-urban-chk').checked;
     if (!applyHoliday) return rawToll;
 
     if (excludeUrban && rawToll > 1200) {
-      // 名古屋高速・首都高等（約750円相当）を割引対象外として除外し、NEXCO地方部相当のみ30%OFF
       const urbanBase = 750;
       const nexcoPart = rawToll - urbanBase;
       return Math.round((urbanBase + nexcoPart * 0.7) / 10) * 10;
@@ -717,7 +956,7 @@
 
     const items = list.map(item => {
       const fuelCost = Math.round((item.raw.distKm / fuelEff) * gasPrice);
-      const etcCost = item.id === 'local' ? 0 : calcFinalEtc(item.raw.toll, item.raw.distKm);
+      const etcCost = item.id === 'local' ? 0 : calcFinalEtc(item.raw.toll);
       const total = fuelCost + etcCost;
       const savedMin = Math.max(0, baseLocal.min - item.raw.min);
       const diffCost = total - localTotal;
@@ -725,7 +964,6 @@
       return { ...item, fuelCost, etcCost, total, savedMin, diffCost, cph };
     });
 
-    // 時間コスパ最良判定
     const sortable = items.filter(x => x.compare && x.savedMin > 0).sort((a, b) => a.cph - b.cph);
     const winnerId = sortable.length > 0 ? sortable[0].id : null;
 
@@ -762,7 +1000,6 @@
       `;
     }).join('');
 
-    // 有料区間詳細テキスト更新
     const hwItem = items.find(i => i.id === 'hw');
     const mixItem = items.find(i => i.id === 'mix');
     let detailHtml = `<strong>【全高速ルート】</strong> 通常ETC: ${cachedRoutes.fullHw.toll.toLocaleString()}円 ➔ <strong>適用後: ${hwItem.etcCost.toLocaleString()}円</strong><br>`;
