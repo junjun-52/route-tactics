@@ -1,1294 +1,1276 @@
-// ===== メイン制御・ルート検索・マルチソース渋滞解析・コスト計算・地図描画 (V4.1) =====
-const API_KEY = "AIzaSyA-4TpNpWbRZMvQKvm2oP2KPi50KIvdvSA";
-const TOMTOM_KEY_STORAGE = "route_tactics_tomtom_api_key_v1";
-const MAX_WAYPOINTS = 5;
+/* ==========================================================================
+   1. PWA Manifest & Apple Touch Icon 動的生成
+   ========================================================================== */
+(function initPwaAssets() {
+  const svgIcon = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512">
+    <rect width="512" height="512" rx="112" fill="#0f172a"/>
+    <path d="M120 370 L210 150 L295 290 L392 135" fill="none" stroke="#f97316" stroke-width="38" stroke-linecap="round" stroke-linejoin="round"/>
+    <circle cx="120" cy="370" r="24" fill="#38bdf8"/>
+    <circle cx="392" cy="135" r="26" fill="#22c55e"/>
+  </svg>`;
+  const iconUrl = "data:image/svg+xml;charset=utf-8," + encodeURIComponent(svgIcon);
+  const touchEl = document.getElementById("appleTouchIcon");
+  if (touchEl) touchEl.href = iconUrl;
 
-let currentOrigin = "";
-let currentDest = "";
-let currentMixLegs = []; // { from, to, avoidTolls }
+  const manifest = {
+    name: "ROUTE TACTICS V4.16",
+    short_name: "ROUTE TACTICS",
+    start_url: "./",
+    display: "standalone",
+    background_color: "#0f172a",
+    theme_color: "#0f172a",
+    icons: [{ src: iconUrl, sizes: "512x512", type: "image/svg+xml" }]
+  };
+  const manifestUrl = "data:application/manifest+json;charset=utf-8," + encodeURIComponent(JSON.stringify(manifest));
+  const manifestEl = document.getElementById("pwaManifest");
+  if (manifestEl) manifestEl.href = manifestUrl;
+})();
 
-// 地図インスタンス・渋滞レイヤー管理
-let currentMapInstance = null;
-let currentTrafficLayer = null;
-let isTrafficLayerOn = true;
+/* ==========================================================================
+   2. 状態管理 & localStorage (route_tactics_v413 互換継承)
+   ========================================================================== */
+const STORAGE_KEY = "route_tactics_v413";
+const DEFAULT_SETTINGS = {
+  profileName: "JUN",
+  fuelEfficiency: 14.0,
+  gasPrice: 160,
+  splitCount: 1,
+  homeAddress: "愛知県稲沢市",
+  savedPlaces: ["岩成台2-1-13", "名古屋駅", "mozoワンダーシティ", "", ""],
+  savedIcs: ["一宮IC", "一宮西IC", "小牧IC", "土岐IC", "春日井IC"],
+  googleApiKey: "",
+  tomtomApiKey: ""
+};
 
-// 経由地データ（最大5ヶ所）
-let waypoints = []; // { name: "", modeAfter: "local" | "highway" }
-let firstSegmentMode = "highway"; // 出発地 ➔ 経由地1 のモード
+let appSettings = { ...DEFAULT_SETTINGS };
+// waypoints[i]: 経由地(i+1)の情報 { location: string, stayMin: number }
+let waypoints = [];
+// legModes[i]: 区間(i+1)の走行モード 'hwy' | 'local' (区間数 = waypoints.length + 1)
+let legModes = ["hwy"];
 
-function escapeHtml(str) {
-  return String(str)
-    .replace(/&/g, "&amp;")
-    .replace(/</g, "&lt;")
-    .replace(/>/g, "&gt;")
-    .replace(/"/g, "&quot;")
-    .replace(/'/g, "&#39;");
+// 計算結果保持
+let lastResult = null;
+let currentDetailTab = "mix";
+let currentMapMode = "mix";
+
+// Google Maps インスタンス
+let gMap = null;
+let trafficLayer = null;
+let isTrafficOn = true;
+let mapPolylines = [];
+let mapMarkers = [];
+let mapsScriptLoaded = false;
+
+function showToast(msg) {
+  const el = document.getElementById("toast");
+  el.textContent = msg;
+  el.classList.add("show");
+  clearTimeout(el._timer);
+  el._timer = setTimeout(() => el.classList.remove("show"), 2600);
 }
 
-// ===== TomTom APIキー管理 =====
-function getTomtomApiKey() {
-  return (localStorage.getItem(TOMTOM_KEY_STORAGE) || "").trim();
+function toggleDrawer(id) {
+  document.getElementById(id).classList.toggle("open");
 }
 
-function toggleTomtomEditor() {
-  const el = document.getElementById('tomtomEditor');
-  el.style.display = (el.style.display === 'block') ? 'none' : 'block';
+function loadSettings() {
+  try {
+    const raw = localStorage.getItem(STORAGE_KEY);
+    if (raw) {
+      const parsed = JSON.parse(raw);
+      appSettings = { ...DEFAULT_SETTINGS, ...parsed };
+    }
+  } catch (e) {
+    console.warn("Settings load error:", e);
+  }
+
+  document.getElementById("profileNameDisplay").textContent = appSettings.profileName || "JUN";
+  document.getElementById("fuelEfficiency").value = appSettings.fuelEfficiency;
+  document.getElementById("gasPrice").value = appSettings.gasPrice;
+  document.getElementById("splitCount").value = appSettings.splitCount;
+  document.getElementById("homeAddress").value = appSettings.homeAddress || "";
+  document.getElementById("googleApiKey").value = appSettings.googleApiKey || "";
+  document.getElementById("tomtomApiKey").value = appSettings.tomtomApiKey || "";
+
+  // 登録地5ヶ所描画
+  const placesWrap = document.getElementById("savedPlacesInputs");
+  placesWrap.innerHTML = "";
+  for (let i = 0; i < 5; i++) {
+    const val = (appSettings.savedPlaces && appSettings.savedPlaces[i]) || "";
+    placesWrap.innerHTML += `
+      <div class="field">
+        <label>登録地 ${i + 1}</label>
+        <input type="text" id="savedPlace_${i}" value="${escapeHtml(val)}" placeholder="例: よく行く店舗・職場など" />
+      </div>`;
+  }
+
+  // よく使うIC 5ヶ所描画
+  const icsWrap = document.getElementById("savedIcsInputs");
+  icsWrap.innerHTML = "";
+  for (let i = 0; i < 5; i++) {
+    const val = (appSettings.savedIcs && appSettings.savedIcs[i]) || "";
+    icsWrap.innerHTML += `
+      <div class="field">
+        <label>よく使うIC ${i + 1}</label>
+        <input type="text" id="savedIc_${i}" value="${escapeHtml(val)}" placeholder="例: 一宮IC" />
+      </div>`;
+  }
+
+  renderEndpointChips();
+  renderRouteLegs();
 }
 
-function updateTomtomButtonStatus() {
-  const btn = document.getElementById('btnToggleTomtom');
-  if (!btn) return;
-  const hasKey = getTomtomApiKey().length > 0;
-  btn.innerText = hasKey
-    ? '🚦 渋滞精度向上（TomTom API連携：有効 ✅）'
-    : '🚦 渋滞精度向上（TomTom APIキーを設定する）';
+function saveSettings() {
+  appSettings.fuelEfficiency = parseFloat(document.getElementById("fuelEfficiency").value) || 14.0;
+  appSettings.gasPrice = parseInt(document.getElementById("gasPrice").value, 10) || 160;
+  appSettings.splitCount = Math.max(1, parseInt(document.getElementById("splitCount").value, 10) || 1);
+  appSettings.homeAddress = document.getElementById("homeAddress").value.trim();
+  appSettings.googleApiKey = document.getElementById("googleApiKey").value.trim();
+  appSettings.tomtomApiKey = document.getElementById("tomtomApiKey").value.trim();
+
+  const places = [];
+  for (let i = 0; i < 5; i++) {
+    places.push(document.getElementById(`savedPlace_${i}`).value.trim());
+  }
+  appSettings.savedPlaces = places;
+
+  const ics = [];
+  for (let i = 0; i < 5; i++) {
+    ics.push(document.getElementById(`savedIc_${i}`).value.trim());
+  }
+  appSettings.savedIcs = ics;
+
+  localStorage.setItem(STORAGE_KEY, JSON.stringify(appSettings));
+  renderEndpointChips();
+  syncWaypointsFromDom();
+  renderRouteLegs();
+  showToast("✅ スマホ内に設定を保存しました");
 }
 
-function saveAllSettingsV41() {
-  const ttInput = document.getElementById('tomtomApiKeyInput');
-  if (ttInput) {
-    const val = ttInput.value.trim();
-    if (val) {
-      localStorage.setItem(TOMTOM_KEY_STORAGE, val);
-    } else {
-      localStorage.removeItem(TOMTOM_KEY_STORAGE);
+function switchProfile() {
+  const next = prompt("表示するドライバー名を入力してください:", appSettings.profileName || "JUN");
+  if (next !== null && next.trim() !== "") {
+    appSettings.profileName = next.trim();
+    document.getElementById("profileNameDisplay").textContent = appSettings.profileName;
+    localStorage.setItem(STORAGE_KEY, JSON.stringify(appSettings));
+    showToast(`👤 表示名を「${appSettings.profileName}」に変更しました`);
+  }
+}
+
+/* ==========================================================================
+   3. 日時・祝日・ETC割引自動判定
+   ========================================================================== */
+function setNowDateTime() {
+  const now = new Date();
+  const yyyy = now.getFullYear();
+  const mm = String(now.getMonth() + 1).padStart(2, "0");
+  const dd = String(now.getDate()).padStart(2, "0");
+  const hh = String(now.getHours()).padStart(2, "0");
+  const min = String(now.getMinutes()).padStart(2, "0");
+  document.getElementById("travelDate").value = `${yyyy}-${mm}-${dd}`;
+  document.getElementById("travelTime").value = `${hh}:${min}`;
+  onDateChanged();
+}
+
+function onDateChanged() {
+  const dateStr = document.getElementById("travelDate").value;
+  if (!dateStr) return;
+  const [y, m, d] = dateStr.split("-").map(Number);
+  const dt = new Date(y, m - 1, d);
+  const dow = dt.getDay(); // 0:日, 6:土
+  let isHoliday = false;
+  let holidayName = "";
+
+  if (window.holiday_jp && typeof window.holiday_jp.isHoliday === "function") {
+    isHoliday = window.holiday_jp.isHoliday(dt);
+    if (isHoliday) {
+      const hols = window.holiday_jp.between(dt, dt);
+      if (hols && hols.length > 0) holidayName = hols[0].name;
     }
   }
-  updateTomtomButtonStatus();
-  updateSourceBadge();
 
-  if (typeof saveUserSettings === 'function') {
-    saveUserSettings();
+  const isWeekendOrHol = dow === 0 || dow === 6 || isHoliday;
+  const badge = document.getElementById("dayTypeBadge");
+  const chkHol = document.getElementById("chkHolidayDisc");
+
+  if (isWeekendOrHol) {
+    badge.className = "holiday-badge";
+    badge.textContent = isHoliday ? `祝日: ${holidayName}（休日割引対象）` : "土日（休日割引対象）";
+    chkHol.checked = true;
   } else {
-    const st = document.getElementById('saveStatus');
-    if (st) {
-      st.innerText = '設定を保存しました';
-      setTimeout(() => { st.innerText = ''; }, 2500);
+    badge.className = "holiday-badge weekday";
+    badge.textContent = "平日（通常料金）";
+    chkHol.checked = false;
+  }
+
+  // 繁忙期（GW: 4/29-5/5, お盆: 8/10-8/16, 年末年始: 12/28-1/4）判定
+  const isPeak =
+    (m === 4 && d >= 29) ||
+    (m === 5 && d <= 5) ||
+    (m === 8 && d >= 10 && d <= 16) ||
+    (m === 12 && d >= 28) ||
+    (m === 1 && d <= 4);
+
+  const alertBox = document.getElementById("peakSeasonAlert");
+  if (isPeak && isWeekendOrHol) {
+    alertBox.classList.add("show");
+  } else {
+    alertBox.classList.remove("show");
+  }
+}
+
+/* ==========================================================================
+   4. 出発地・経由地（最大5ヶ所）・目的地 UI描画
+   ========================================================================== */
+function renderEndpointChips() {
+  const originChips = document.getElementById("originChips");
+  const destChips = document.getElementById("destChips");
+
+  let oHtml = `<button type="button" class="chip" onclick="fillCurrentLocation('originInput')">📍 現在地</button>`;
+  let dHtml = "";
+
+  if (appSettings.homeAddress) {
+    oHtml += `<button type="button" class="chip" onclick="setInputValue('originInput', '${escapeJs(appSettings.homeAddress)}')">🏠 自宅</button>`;
+    dHtml += `<button type="button" class="chip" onclick="setInputValue('destInput', '${escapeJs(appSettings.homeAddress)}')">🏠 自宅</button>`;
+  }
+
+  (appSettings.savedPlaces || []).forEach((p) => {
+    if (p) {
+      oHtml += `<button type="button" class="chip" onclick="setInputValue('originInput', '${escapeJs(p)}')">${escapeHtml(p)}</button>`;
+      dHtml += `<button type="button" class="chip" onclick="setInputValue('destInput', '${escapeJs(p)}')">${escapeHtml(p)}</button>`;
     }
-  }
-}
-
-// ===== 経由地（MAX 5ヶ所）UI管理 =====
-function addWaypoint() {
-  if (waypoints.length >= MAX_WAYPOINTS) return;
-  waypoints.push({ name: "", modeAfter: "local" });
-  renderWaypoints();
-}
-
-function removeWaypoint(idx) {
-  waypoints.splice(idx, 1);
-  renderWaypoints();
-}
-
-function updateWaypointName(idx, val) {
-  waypoints[idx].name = val;
-}
-
-function updateWaypointMode(idx, val) {
-  waypoints[idx].modeAfter = val;
-}
-
-function renderWaypoints() {
-  const container = document.getElementById('waypointsContainer');
-  const addBtn = document.getElementById('btnAddWaypoint');
-  container.innerHTML = '';
-
-  if (waypoints.length > 0) {
-    const firstBox = document.createElement('div');
-    firstBox.className = 'first-seg-box';
-    firstBox.innerHTML = `
-      <label style="color:var(--navy);">区間1：出発地 ➔ 経由地1 の走行モード</label>
-      <select style="margin-bottom:0;" onchange="firstSegmentMode = this.value">
-        <option value="highway" ${firstSegmentMode === 'highway' ? 'selected' : ''}>【高速】を利用</option>
-        <option value="local" ${firstSegmentMode === 'local' ? 'selected' : ''}>【下道】のみ</option>
-      </select>
-    `;
-    container.appendChild(firstBox);
-  }
-
-  waypoints.forEach((wp, idx) => {
-    const nextLabel = (idx === waypoints.length - 1) ? '目的地' : `経由地${idx + 2}`;
-    const box = document.createElement('div');
-    box.className = 'waypoint-box';
-    box.innerHTML = `
-      <div class="waypoint-head">
-        <label>経由地 ${idx + 1} / 乗り降りするIC名</label>
-        <button type="button" class="btn-remove-wp" onclick="removeWaypoint(${idx})">✕ 削除</button>
-      </div>
-      <input type="text" value="${escapeHtml(wp.name)}" placeholder="例：経由するIC名や地名を入力" oninput="updateWaypointName(${idx}, this.value)">
-      <label style="color:var(--orange-dark);">区間${idx + 2}：経由地${idx + 1} ➔ ${nextLabel} の走行モード</label>
-      <select style="margin-bottom:0;" onchange="updateWaypointMode(${idx}, this.value)">
-        <option value="highway" ${wp.modeAfter === 'highway' ? 'selected' : ''}>【高速】を利用</option>
-        <option value="local" ${wp.modeAfter === 'local' ? 'selected' : ''}>【下道】のみ</option>
-      </select>
-    `;
-    container.appendChild(box);
   });
 
-  const remain = MAX_WAYPOINTS - waypoints.length;
-  addBtn.disabled = remain <= 0;
-  addBtn.innerText = remain > 0
-    ? `＋ 経由地・乗降ICを追加（残り${remain}ヶ所）`
-    : `経由地は最大${MAX_WAYPOINTS}ヶ所までです`;
+  originChips.innerHTML = oHtml;
+  destChips.innerHTML = dHtml;
 }
 
-// ===== 位置情報・日時・座標ヘルパー =====
-function setLocationToField(fieldId) {
+function setInputValue(id, val) {
+  const el = document.getElementById(id);
+  if (el) el.value = val;
+}
+
+function setWpLocation(idx, val) {
+  const el = document.getElementById(`wpLoc_${idx}`);
+  if (el) el.value = val;
+  if (waypoints[idx]) waypoints[idx].location = val;
+}
+
+function setWpStay(idx, minVal) {
+  const num = Math.max(0, parseInt(minVal, 10) || 0);
+  const el = document.getElementById(`wpStay_${idx}`);
+  if (el && String(el.value) !== String(num)) {
+    el.value = num;
+  }
+  if (waypoints[idx]) {
+    waypoints[idx].stayMin = num;
+  }
+  updateStayChipHighlight(idx, num);
+}
+
+function updateStayChipHighlight(idx, activeVal) {
+  [0, 15, 30, 60, 90].forEach((m) => {
+    const chipEl = document.getElementById(`stayChip_${idx}_${m}`);
+    if (chipEl) {
+      chipEl.classList.toggle("active", Number(activeVal) === m);
+    }
+  });
+}
+
+function fillCurrentLocation(targetId) {
   if (!navigator.geolocation) {
-    alert("お使いのブラウザは位置情報に対応していません");
+    showToast("⚠️ お使いのブラウザは位置情報に対応していません");
     return;
   }
-  const btn = document.getElementById('btnCurrentLoc');
-  const origText = btn ? btn.innerText : '📍 現在地';
-  if (btn) btn.innerText = "⏳ 取得中...";
-
+  showToast("📡 現在地を取得中...");
   navigator.geolocation.getCurrentPosition(
     (pos) => {
-      const lat = pos.coords.latitude.toFixed(5);
-      const lng = pos.coords.longitude.toFixed(5);
-      document.getElementById(fieldId).value = `📍現在地 (${lat}, ${lng})`;
-      if (btn) {
-        btn.innerText = "✅ 現在地セット";
-        setTimeout(() => { btn.innerText = origText; }, 2000);
-      }
+      const lat = pos.coords.latitude.toFixed(6);
+      const lng = pos.coords.longitude.toFixed(6);
+      setInputValue(targetId, `${lat},${lng}`);
+      showToast("📍 現在地をセットしました");
     },
     () => {
-      if (btn) btn.innerText = origText;
-      alert("現在地を取得できませんでした。位置情報の許可を確認してください。");
+      showToast("⚠️ 位置情報の取得が許可されませんでした");
     },
-    { enableHighAccuracy: true, timeout: 10000, maximumAge: 60000 }
+    { enableHighAccuracy: true, timeout: 8000 }
   );
 }
 
-function parseCoordsFromText(text) {
-  if (!text) return null;
-  const match = text.match(/(-?\d+\.\d+)\s*,\s*(-?\d+\.\d+)/);
-  if (match) {
-    return { latitude: parseFloat(match[1]), longitude: parseFloat(match[2]) };
+function addWaypoint() {
+  if (waypoints.length >= 5) return;
+  syncWaypointsFromDom();
+  waypoints.push({ location: "", stayMin: 0 });
+  legModes.push("hwy");
+  renderRouteLegs();
+}
+
+function removeWaypoint(idx) {
+  syncWaypointsFromDom();
+  waypoints.splice(idx, 1);
+  legModes.splice(idx + 1, 1);
+  if (legModes.length === 0) legModes = ["hwy"];
+  renderRouteLegs();
+}
+
+function syncWaypointsFromDom() {
+  for (let i = 0; i < waypoints.length; i++) {
+    const locEl = document.getElementById(`wpLoc_${i}`);
+    const stayEl = document.getElementById(`wpStay_${i}`);
+    if (locEl) waypoints[i].location = locEl.value;
+    if (stayEl) waypoints[i].stayMin = Math.max(0, parseInt(stayEl.value, 10) || 0);
+  }
+  const totalLegs = waypoints.length + 1;
+  for (let i = 0; i < totalLegs; i++) {
+    const modeEl = document.getElementById(`legMode_${i}`);
+    if (modeEl) legModes[i] = modeEl.value;
+  }
+}
+
+function applyIcExitFix(idx) {
+  const el = document.getElementById(`wpLoc_${idx}`);
+  if (!el || !el.value.trim()) {
+    showToast("先にIC名を入力してください");
+    return;
+  }
+  let v = el.value.trim();
+  if (!v.includes("出口") && !v.includes("周辺")) {
+    v = v.replace(/IC$/i, "IC 出口周辺");
+    if (!v.includes("出口")) v += " 出口周辺";
+    el.value = v;
+    waypoints[idx].location = v;
+    showToast("✨ IC出口付近の一般道座標へ補正しました");
+  }
+}
+
+function onLegModeChange(legIdx) {
+  const sel = document.getElementById(`legMode_${legIdx}`);
+  const box = document.getElementById(`legBox_${legIdx}`);
+  if (!sel || !box) return;
+  legModes[legIdx] = sel.value;
+  if (sel.value === "local") {
+    box.classList.add("local-mode");
+  } else {
+    box.classList.remove("local-mode");
+  }
+}
+
+function renderRouteLegs() {
+  const container = document.getElementById("routeLegsContainer");
+  const totalLegs = waypoints.length + 1;
+  while (legModes.length < totalLegs) legModes.push("hwy");
+
+  document.getElementById("wpCountBadge").textContent = `経由地 ${waypoints.length} / 5 ヶ所`;
+  document.getElementById("btnAddWaypoint").disabled = waypoints.length >= 5;
+
+  let html = "";
+  for (let i = 0; i < totalLegs; i++) {
+    const fromLabel = i === 0 ? "出発地" : `経由地${i}`;
+    const toLabel = i === waypoints.length ? "目的地" : `経由地${i + 1}`;
+    const mode = legModes[i] || "hwy";
+
+    html += `
+      <div id="legBox_${i}" class="leg-mode-box ${mode === "local" ? "local-mode" : ""}">
+        <div class="leg-mode-label">
+          <span>区間${i + 1}：${fromLabel} ➔ ${toLabel} の走行モード</span>
+        </div>
+        <select id="legMode_${i}" onchange="onLegModeChange(${i})">
+          <option value="hwy" ${mode === "hwy" ? "selected" : ""}>【高速】を利用</option>
+          <option value="local" ${mode === "local" ? "selected" : ""}>【下道】のみ</option>
+        </select>
+      </div>
+    `;
+
+    if (i < waypoints.length) {
+      const wp = waypoints[i];
+      const curStay = Math.max(0, Number(wp.stayMin) || 0);
+      let icChips = "";
+      (appSettings.savedIcs || []).forEach((ic) => {
+        if (ic) {
+          icChips += `<button type="button" class="chip ic" onclick="setWpLocation(${i}, '${escapeJs(ic)}')">🛣️ ${escapeHtml(ic)}</button>`;
+        }
+      });
+      if (appSettings.homeAddress) {
+        icChips += `<button type="button" class="chip" onclick="setWpLocation(${i}, '${escapeJs(appSettings.homeAddress)}')">🏠 自宅</button>`;
+      }
+      (appSettings.savedPlaces || []).forEach((p) => {
+        if (p) {
+          icChips += `<button type="button" class="chip" onclick="setWpLocation(${i}, '${escapeJs(p)}')">${escapeHtml(p)}</button>`;
+        }
+      });
+
+      html += `
+        <div class="wp-card">
+          <div class="wp-header">
+            <span class="wp-title">📍 経由地 ${i + 1} / 乗り降りするIC・立ち寄り先</span>
+            <div class="wp-actions">
+              <button type="button" class="btn-mini ic-fix" onclick="applyIcExitFix(${i})">✨ IC出口補正</button>
+              <button type="button" class="btn-mini danger" onclick="removeWaypoint(${i})">削除</button>
+            </div>
+          </div>
+          <div class="chip-row">${icChips}</div>
+          <input type="text" id="wpLoc_${i}" value="${escapeHtml(wp.location)}" oninput="setWpLocation(${i}, this.value)" placeholder="例: 土岐IC / 立ち寄り店舗名" style="margin-bottom:8px;" />
+
+          <div class="field">
+            <label>⏱ 経由地${i + 1} での滞在予定時間（分）</label>
+            <div class="chip-row">
+              ${[0, 15, 30, 60, 90]
+                .map(
+                  (m) =>
+                    `<button type="button" id="stayChip_${i}_${m}" class="chip stay ${curStay === m ? "active" : ""}" onclick="setWpStay(${i}, ${m})">${m}分</button>`
+                )
+                .join("")}
+            </div>
+            <input type="number" id="wpStay_${i}" min="0" max="1440" step="5" value="${curStay}" oninput="setWpStay(${i}, this.value)" />
+          </div>
+        </div>
+      `;
+    }
+  }
+
+  container.innerHTML = html;
+}
+
+/* ==========================================================================
+   5. Google Routes API v2 & NEXCO ETC割引計算エンジン
+   ========================================================================== */
+async function callRoutesApi(origin, destination, isHighway, apiKey) {
+  const url = "https://routes.googleapis.com/directions/v2:computeRoutes";
+  const body = {
+    origin: buildWaypointPayload(origin),
+    destination: buildWaypointPayload(destination),
+    travelMode: "DRIVE",
+    routingPreference: "TRAFFIC_AWARE",
+    routeModifiers: {
+      avoidTolls: !isHighway,
+      avoidHighways: !isHighway
+    },
+    languageCode: "ja",
+    units: "METRIC"
+  };
+
+  const res = await fetch(url, {
+    method: "POST",
+    headers: {
+      "Content-Type": "application/json",
+      "X-Goog-Api-Key": apiKey,
+      "X-Goog-FieldMask":
+        "routes.distanceMeters,routes.duration,routes.polyline.encodedPolyline,routes.legs.startLocation,routes.legs.endLocation,routes.travelAdvisory.tollInfo"
+    },
+    body: JSON.stringify(body)
+  });
+
+  if (!res.ok) {
+    const errText = await res.text();
+    throw new Error(`Routes API Error (${res.status}): ${errText}`);
+  }
+
+  const data = await res.json();
+  if (!data.routes || data.routes.length === 0) {
+    throw new Error(`ルートが見つかりませんでした: ${origin} → ${destination}`);
+  }
+
+  const route = data.routes[0];
+  const distMeters = route.distanceMeters || 0;
+  const durationSec = parseInt((route.duration || "0s").replace("s", ""), 10) || 0;
+  const encodedPolyline = route.polyline ? route.polyline.encodedPolyline : "";
+  const leg = route.legs && route.legs[0] ? route.legs[0] : {};
+  const startLatLng = leg.startLocation && leg.startLocation.latLng ? leg.startLocation.latLng : null;
+  const endLatLng = leg.endLocation && leg.endLocation.latLng ? leg.endLocation.latLng : null;
+
+  // Google公式ETC料金取得試行
+  let googleToll = 0;
+  if (
+    route.travelAdvisory &&
+    route.travelAdvisory.tollInfo &&
+    Array.isArray(route.travelAdvisory.tollInfo.estimatedPrice)
+  ) {
+    const jpy = route.travelAdvisory.tollInfo.estimatedPrice.find((p) => p.currencyCode === "JPY");
+    if (jpy) {
+      googleToll = Number(jpy.units || 0) + Math.round((jpy.nanos || 0) / 1e9);
+    }
+  }
+
+  return {
+    distanceKm: distMeters / 1000,
+    durationMin: Math.max(1, Math.round(durationSec / 60)),
+    encodedPolyline,
+    startLatLng,
+    endLatLng,
+    googleToll
+  };
+}
+
+function buildWaypointPayload(text) {
+  const m = text.match(/^\s*(-?\d+(?:\.\d+)?)\s*,\s*(-?\d+(?:\.\d+)?)\s*$/);
+  if (m) {
+    return {
+      location: {
+        latLng: {
+          latitude: parseFloat(m[1]),
+          longitude: parseFloat(m[2])
+        }
+      }
+    };
+  }
+  return { address: text };
+}
+
+/**
+ * NEXCO普通車距離制料金＋区間走行時刻連動ETC割引算出
+ */
+function calculateLegToll(legData, isHighway, depDateObj, arrDateObj, opts) {
+  if (!isHighway) {
+    return { normalToll: 0, finalToll: 0, discountLabel: "" };
+  }
+
+  const km = legData.distanceKm;
+  let baseNormal = legData.googleToll;
+
+  // NEXCO普通車距離制補完（ターミナルチャージ150円 + 24.6円/km × 1.10消費税、10円単位丸め）
+  if (opts.useNexcoFallback && (baseNormal <= 0 || baseNormal < km * 12)) {
+    const raw = (150 + km * 24.6) * 1.1;
+    baseNormal = Math.max(300, Math.round(raw / 10) * 10);
+  }
+
+  // 都市高速相当分（名古屋高速・首都高等）の割引対象外比率考慮
+  let discountableRatio = 1.0;
+  if (opts.excludeUrban) {
+    if (km < 25) {
+      discountableRatio = 0.65;
+    } else if (km < 60) {
+      discountableRatio = 0.85;
+    } else {
+      discountableRatio = 0.92;
+    }
+  }
+
+  // 深夜割引判定（走行時間帯が 0:00〜4:00 にかかるか）
+  let isMidnight = false;
+  if (opts.useMidnight) {
+    isMidnight = checkMidnightOverlap(depDateObj, arrDateObj);
+  }
+
+  const isHoliday = opts.useHoliday;
+  let discountLabel = "";
+  let finalToll = baseNormal;
+
+  if (isHoliday || isMidnight) {
+    const discountablePart = baseNormal * discountableRatio;
+    const nonDiscountablePart = baseNormal * (1 - discountableRatio);
+    const discounted = discountablePart * 0.7 + nonDiscountablePart;
+    finalToll = Math.round(discounted / 10) * 10;
+
+    if (isHoliday && isMidnight) {
+      discountLabel = "休日・深夜割引適用";
+    } else if (isHoliday) {
+      discountLabel = "休日割引適用";
+    } else {
+      discountLabel = "深夜割引適用";
+    }
+  }
+
+  return {
+    normalToll: baseNormal,
+    finalToll,
+    discountLabel
+  };
+}
+
+function checkMidnightOverlap(startDt, endDt) {
+  const stepMs = 10 * 60 * 1000;
+  for (let t = startDt.getTime(); t <= endDt.getTime(); t += stepMs) {
+    const h = new Date(t).getHours();
+    if (h >= 0 && h < 4) return true;
+  }
+  return false;
+}
+
+/* ==========================================================================
+   6. タイムスケジュール組み立て（出発指定 / 到着逆算 対応）
+   ========================================================================== */
+function buildScheduleForStrategy(points, rawLegs, modes, stayMins, baseDateObj, timeMode, opts) {
+  const n = rawLegs.length;
+  const totalMoveMin = rawLegs.reduce((acc, l) => acc + l.durationMin, 0);
+  const totalStayMin = stayMins.reduce((acc, s) => acc + s, 0);
+  const totalAllMin = totalMoveMin + totalStayMin;
+
+  let cursorMs = baseDateObj.getTime();
+  if (timeMode === "arrive") {
+    cursorMs = baseDateObj.getTime() - totalAllMin * 60 * 1000;
+  }
+
+  const startTime = new Date(cursorMs);
+  const scheduledLegs = [];
+  let totalDistKm = 0;
+  let totalNormalToll = 0;
+  let totalFinalToll = 0;
+
+  for (let i = 0; i < n; i++) {
+    const leg = rawLegs[i];
+    const isHwy = modes[i] === "hwy";
+    const dep = new Date(cursorMs);
+    const arr = new Date(cursorMs + leg.durationMin * 60 * 1000);
+
+    // 最終区間（i === n - 1）の到着地は「目的地」なので滞在時間は 0
+    const isLastLeg = i === n - 1;
+    const stay = !isLastLeg && i < stayMins.length ? Math.max(0, Number(stayMins[i]) || 0) : 0;
+    const nextDep = new Date(arr.getTime() + stay * 60 * 1000);
+
+    const tollInfo = calculateLegToll(leg, isHwy, dep, arr, opts);
+
+    totalDistKm += leg.distanceKm;
+    totalNormalToll += tollInfo.normalToll;
+    totalFinalToll += tollInfo.finalToll;
+
+    scheduledLegs.push({
+      index: i + 1,
+      from: points[i],
+      to: points[i + 1],
+      toWaypointNumber: isLastLeg ? null : i + 1,
+      isHwy,
+      distanceKm: leg.distanceKm,
+      durationMin: leg.durationMin,
+      depTime: dep,
+      arrTime: arr,
+      stayMin: stay,
+      nextDepTime: nextDep,
+      normalToll: tollInfo.normalToll,
+      finalToll: tollInfo.finalToll,
+      discountLabel: tollInfo.discountLabel,
+      encodedPolyline: leg.encodedPolyline,
+      startLatLng: leg.startLatLng,
+      endLatLng: leg.endLatLng,
+      weather: null
+    });
+
+    cursorMs = nextDep.getTime();
+  }
+
+  const endTime = new Date(cursorMs);
+  const fuelCost = Math.round((totalDistKm / opts.fuelEfficiency) * opts.gasPrice);
+  const totalCost = fuelCost + totalFinalToll;
+
+  return {
+    startTime,
+    endTime,
+    totalDistKm,
+    totalMoveMin,
+    totalStayMin,
+    fuelCost,
+    totalNormalToll,
+    totalFinalToll,
+    totalCost,
+    legs: scheduledLegs
+  };
+}
+
+/* ==========================================================================
+   7. メイン実行フロー
+   ========================================================================== */
+async function executeRouteCalculation() {
+  syncWaypointsFromDom();
+
+  const apiKey = document.getElementById("googleApiKey").value.trim() || appSettings.googleApiKey;
+  if (!apiKey) {
+    alert("「01 / VEHICLE & PLACES」の「APIキー設定」から Google Maps API Key を入力・保存してください。");
+    document.getElementById("drawerApi").classList.add("open");
+    return;
+  }
+
+  const origin = document.getElementById("originInput").value.trim();
+  const dest = document.getElementById("destInput").value.trim();
+  if (!origin || !dest) {
+    alert("出発地と目的地を入力してください。");
+    return;
+  }
+
+  for (let i = 0; i < waypoints.length; i++) {
+    if (!waypoints[i].location.trim()) {
+      alert(`経由地 ${i + 1} の場所が未入力です。入力するか「削除」してください。`);
+      return;
+    }
+  }
+
+  const dateStr = document.getElementById("travelDate").value;
+  const timeStr = document.getElementById("travelTime").value;
+  if (!dateStr || !timeStr) {
+    alert("走行日と時刻を指定してください。");
+    return;
+  }
+
+  const [yy, mm, dd] = dateStr.split("-").map(Number);
+  const [hh, min] = timeStr.split(":").map(Number);
+  const baseDateObj = new Date(yy, mm - 1, dd, hh, min, 0);
+  const timeMode = document.getElementById("timeMode").value;
+
+  const opts = {
+    fuelEfficiency: parseFloat(document.getElementById("fuelEfficiency").value) || 14.0,
+    gasPrice: parseInt(document.getElementById("gasPrice").value, 10) || 160,
+    splitCount: Math.max(1, parseInt(document.getElementById("splitCount").value, 10) || 1),
+    useHoliday: document.getElementById("chkHolidayDisc").checked,
+    useMidnight: document.getElementById("chkMidnightDisc").checked,
+    excludeUrban: document.getElementById("chkUrbanExclude").checked,
+    useNexcoFallback: document.getElementById("chkNexcoFallback").checked
+  };
+
+  const points = [origin, ...waypoints.map((w) => w.location.trim()), dest];
+  const stayMins = waypoints.map((w) => Math.max(0, Number(w.stayMin) || 0));
+  const mixModes = legModes.slice(0, points.length - 1);
+  const hwyModes = new Array(points.length - 1).fill("hwy");
+  const localModes = new Array(points.length - 1).fill("local");
+
+  const btn = document.getElementById("btnExecute");
+  btn.disabled = true;
+  btn.textContent = "⏳ ルート・ETC料金・各地の天気を計算中...";
+
+  try {
+    const legCount = points.length - 1;
+    const hwyPromises = [];
+    const localPromises = [];
+
+    for (let i = 0; i < legCount; i++) {
+      hwyPromises.push(callRoutesApi(points[i], points[i + 1], true, apiKey));
+      localPromises.push(callRoutesApi(points[i], points[i + 1], false, apiKey));
+    }
+
+    const [hwyRawLegs, localRawLegs] = await Promise.all([
+      Promise.all(hwyPromises),
+      Promise.all(localPromises)
+    ]);
+
+    const mixRawLegs = mixModes.map((m, idx) => (m === "hwy" ? hwyRawLegs[idx] : localRawLegs[idx]));
+
+    const hwyStrat = buildScheduleForStrategy(points, hwyRawLegs, hwyModes, stayMins, baseDateObj, timeMode, opts);
+    const mixStrat = buildScheduleForStrategy(points, mixRawLegs, mixModes, stayMins, baseDateObj, timeMode, opts);
+    const localStrat = buildScheduleForStrategy(points, localRawLegs, localModes, stayMins, baseDateObj, timeMode, opts);
+
+    lastResult = {
+      points,
+      stayMins,
+      mixModes,
+      opts,
+      hwy: hwyStrat,
+      mix: mixStrat,
+      local: localStrat
+    };
+
+    await fetchAllLegWeathers(lastResult, apiKey);
+
+    document.getElementById("resultsWrapper").style.display = "flex";
+    renderStrategyComparison(lastResult);
+    renderDetailSection(lastResult, currentDetailTab);
+
+    const lastLeg = mixStrat.legs[mixStrat.legs.length - 1];
+    updateDestinationWeatherBanner(dest, mixStrat.endTime, lastLeg ? lastLeg.weather : null);
+
+    await ensureGoogleMapsLoaded(apiKey);
+    renderMapRoutes(lastResult, currentMapMode);
+
+    document.getElementById("resultsWrapper").scrollIntoView({ behavior: "smooth", block: "start" });
+  } catch (err) {
+    console.error(err);
+    alert("ルート計算中にエラーが発生しました:\n" + err.message);
+  } finally {
+    btn.disabled = false;
+    btn.textContent = "🚀 ルート・滞在時間・天気・コスト比較を実行";
+  }
+}
+
+/* ==========================================================================
+   8. Open-Meteo ピンポイント天気予報（最終目的地 ＋ 各区間到着地）
+   ========================================================================== */
+const weatherCache = new Map();
+
+async function resolveLatLngForPlace(placeName, fallbackLatLng, apiKey) {
+  if (fallbackLatLng && typeof fallbackLatLng.latitude === "number") {
+    return { lat: fallbackLatLng.latitude, lng: fallbackLatLng.longitude };
+  }
+  const m = placeName.match(/^\s*(-?\d+(?:\.\d+)?)\s*,\s*(-?\d+(?:\.\d+)?)\s*$/);
+  if (m) {
+    return { lat: parseFloat(m[1]), lng: parseFloat(m[2]) };
+  }
+  const url = `https://maps.googleapis.com/maps/api/geocode/json?address=${encodeURIComponent(placeName)}&language=ja&key=${encodeURIComponent(apiKey)}`;
+  const res = await fetch(url);
+  if (!res.ok) return null;
+  const data = await res.json();
+  if (data.results && data.results[0]) {
+    const loc = data.results[0].geometry.location;
+    return { lat: loc.lat, lng: loc.lng };
   }
   return null;
 }
 
-function buildWaypointPayload(text) {
-  const coords = parseCoordsFromText(text);
-  if (coords) return { location: { latLng: coords } };
-  return { address: text };
-}
+async function fetchHourlyWeatherAt(lat, lng, targetDateObj) {
+  const yyyy = targetDateObj.getFullYear();
+  const mm = String(targetDateObj.getMonth() + 1).padStart(2, "0");
+  const dd = String(targetDateObj.getDate()).padStart(2, "0");
+  const dateKey = `${yyyy}-${mm}-${dd}`;
+  const cacheKey = `${lat.toFixed(3)},${lng.toFixed(3)}_${dateKey}`;
 
-function formatForGoogleMapsUrl(text) {
-  const coords = parseCoordsFromText(text);
-  if (coords) return `${coords.latitude},${coords.longitude}`;
-  return text;
-}
-
-function formatDisplayOrigin(text) {
-  return parseCoordsFromText(text) ? "現在地" : text;
-}
-
-function setNowDateTime() {
-  const now = new Date();
-  const y = now.getFullYear();
-  const m = String(now.getMonth() + 1).padStart(2, '0');
-  const d = String(now.getDate()).padStart(2, '0');
-  const hh = String(now.getHours()).padStart(2, '0');
-  const mm = String(now.getMinutes()).padStart(2, '0');
-  document.getElementById('travelDate').value = `${y}-${m}-${d}`;
-  document.getElementById('travelTime').value = `${hh}:${mm}`;
-  updateSourceBadge();
-}
-
-function getSelectedDateTime() {
-  const dateVal = document.getElementById('travelDate').value;
-  const timeVal = document.getElementById('travelTime').value || "08:00";
-  if (!dateVal) return new Date();
-  const [y, m, d] = dateVal.split('-').map(Number);
-  const [hh, mm] = timeVal.split(':').map(Number);
-  return new Date(y, m - 1, d, hh, mm, 0);
-}
-
-function updateSourceBadge() {
-  const baseDt = getSelectedDateTime();
-  const mode = document.getElementById('timeMode').value;
-  const isFuture = baseDt.getTime() > Date.now() + 120000;
-  const hasTomtom = getTomtomApiKey().length > 0;
-  const badge = document.getElementById('sourceInfoBadge');
-
-  const sourcePrefix = hasTomtom
-    ? '渋滞・時間根拠: Google Routes API × TomTom API（2社クロスチェック＋事故・規制解析）'
-    : '渋滞・時間根拠: Google Routes API（渋滞考慮＋区間別混雑度解析）';
-
-  if (mode === 'departure' && isFuture) {
-    badge.innerText = `${sourcePrefix}｜指定出発日時の通常・悲観予測を参照`;
-  } else if (mode === 'arrival') {
-    badge.innerText = `${sourcePrefix}｜現在条件の所要時間から出発時刻を逆算`;
-  } else {
-    badge.innerText = `${sourcePrefix}｜リアルタイム渋滞・ETC料金を直接参照`;
-  }
-}
-
-// ===== Google Routes API（渋滞ポリライン＆悲観予測対応） =====
-async function fetchRoute(originText, destinationText, avoidTolls, departureDate, trafficModel = null) {
-  try {
-    const isFuture = departureDate && departureDate.getTime() > Date.now() + 120000;
-    const useOptimal = isFuture && trafficModel;
-
-    const payload = {
-      origin: buildWaypointPayload(originText),
-      destination: buildWaypointPayload(destinationText),
-      travelMode: 'DRIVE',
-      routingPreference: useOptimal ? 'TRAFFIC_AWARE_OPTIMAL' : 'TRAFFIC_AWARE',
-      routeModifiers: avoidTolls
-        ? { avoidTolls: true }
-        : { avoidTolls: false, tollPasses: ['JP_ETC'] },
-      extraComputations: avoidTolls
-        ? ['TRAFFIC_ON_POLYLINE']
-        : ['TOLLS', 'TRAFFIC_ON_POLYLINE'],
-      languageCode: 'ja',
-      regionCode: 'JP'
-    };
-
-    if (isFuture) {
-      payload.departureTime = departureDate.toISOString();
-      if (useOptimal) {
-        payload.trafficModel = trafficModel;
-      }
-    }
-
-    const res = await fetch('https://routes.googleapis.com/directions/v2:computeRoutes', {
-      method: 'POST',
-      headers: {
-        'Content-Type': 'application/json',
-        'X-Goog-Api-Key': API_KEY,
-        'X-Goog-FieldMask': 'routes.duration,routes.staticDuration,routes.distanceMeters,routes.polyline.encodedPolyline,routes.travelAdvisory.tollInfo,routes.travelAdvisory.speedReadingIntervals,routes.legs.startLocation,routes.legs.endLocation,routes.legs.steps.startLocation,routes.legs.steps.navigationInstruction,routes.legs.steps.distanceMeters,routes.legs.steps.staticDuration'
-      },
-      body: JSON.stringify(payload)
-    });
-    const data = await res.json();
-    if (!res.ok || !data.routes || data.routes.length === 0) return null;
-    return data.routes[0];
-  } catch (e) {
-    return null;
-  }
-}
-
-// ===== TomTom Routing API（所要時間クロスチェック） =====
-async function fetchTomtomRouteSec(latLngPoints, avoidTolls, departureDate) {
-  const ttKey = getTomtomApiKey();
-  if (!ttKey || !Array.isArray(latLngPoints) || latLngPoints.length < 2) return null;
-
-  try {
-    const locStr = latLngPoints
-      .map(pt => `${pt.latitude.toFixed(6)},${pt.longitude.toFixed(6)}`)
-      .join(':');
-
-    const params = new URLSearchParams({
-      key: ttKey,
-      traffic: 'true',
-      routeType: 'fastest',
-      travelMode: 'car'
-    });
-
-    if (avoidTolls) {
-      params.append('avoid', 'tollRoads');
-    }
-
-    if (departureDate && departureDate.getTime() > Date.now() + 120000) {
-      params.append('departAt', departureDate.toISOString());
-    }
-
-    const url = `https://api.tomtom.com/routing/1/calculateRoute/${locStr}/json?${params.toString()}`;
+  let hourlyData = weatherCache.get(cacheKey);
+  if (!hourlyData) {
+    const url = `https://api.open-meteo.com/v1/forecast?latitude=${lat}&longitude=${lng}&hourly=temperature_2m,precipitation_probability,weather_code&timezone=Asia%2FTokyo&start_date=${dateKey}&end_date=${dateKey}`;
     const res = await fetch(url);
     if (!res.ok) return null;
-    const data = await res.json();
-    const summary = data?.routes?.[0]?.summary;
-    if (!summary || typeof summary.travelTimeInSeconds !== 'number') return null;
-
-    return {
-      sec: summary.travelTimeInSeconds,
-      delaySec: summary.trafficDelayInSeconds || 0
-    };
-  } catch (e) {
-    return null;
+    const json = await res.json();
+    if (!json.hourly || !Array.isArray(json.hourly.time)) return null;
+    hourlyData = json.hourly;
+    weatherCache.set(cacheKey, hourlyData);
   }
-}
 
-// ===== TomTom Traffic Incidents API v5（ルート周辺の事故・工事・規制取得） =====
-function decodeEncodedPathSafe(encoded) {
-  if (!encoded) return [];
-  if (typeof google !== 'undefined' && google.maps?.geometry?.encoding) {
-    return google.maps.geometry.encoding.decodePath(encoded).map(p => ({
-      lat: p.lat(),
-      lng: p.lng()
-    }));
+  let targetHour = targetDateObj.getHours();
+  if (targetDateObj.getMinutes() >= 30 && targetHour < 23) {
+    targetHour += 1;
   }
-  let index = 0, lat = 0, lng = 0;
-  const coords = [];
-  while (index < encoded.length) {
-    let b, shift = 0, result = 0;
-    do {
-      b = encoded.charCodeAt(index++) - 63;
-      result |= (b & 0x1f) << shift;
-      shift += 5;
-    } while (b >= 0x20);
-    lat += (result & 1) ? ~(result >> 1) : (result >> 1);
-    shift = 0;
-    result = 0;
-    do {
-      b = encoded.charCodeAt(index++) - 63;
-      result |= (b & 0x1f) << shift;
-      shift += 5;
-    } while (b >= 0x20);
-    lng += (result & 1) ? ~(result >> 1) : (result >> 1);
-    coords.push({ lat: lat / 1e5, lng: lng / 1e5 });
-  }
-  return coords;
-}
+  const targetIsoPrefix = `${dateKey}T${String(targetHour).padStart(2, "0")}:00`;
+  const idx = hourlyData.time.indexOf(targetIsoPrefix);
+  if (idx === -1) return null;
 
-function approxDistMeters(lat1, lng1, lat2, lng2) {
-  const R = 6371000;
-  const dLat = (lat2 - lat1) * Math.PI / 180;
-  const dLng = (lng2 - lng1) * Math.PI / 180;
-  const a = Math.sin(dLat / 2) ** 2 +
-    Math.cos(lat1 * Math.PI / 180) * Math.cos(lat2 * Math.PI / 180) * Math.sin(dLng / 2) ** 2;
-  return R * 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a));
-}
+  const code = hourlyData.weather_code[idx];
+  const temp = hourlyData.temperature_2m[idx];
+  const pop = hourlyData.precipitation_probability ? hourlyData.precipitation_probability[idx] : null;
+  const decoded = decodeWmoWeather(code);
 
-function getTomtomIconLabel(cat) {
-  const map = {
-    1: { label: '事故', cls: 'inc-accident', emoji: '💥' },
-    2: { label: '濃霧・視界不良', cls: 'inc-weather', emoji: '🌫️' },
-    3: { label: '危険物・落下物', cls: 'inc-warn', emoji: '⚠️' },
-    4: { label: '雨天・路面注意', cls: 'inc-weather', emoji: '🌧️' },
-    5: { label: '凍結・積雪', cls: 'inc-weather', emoji: '❄️' },
-    6: { label: '渋滞', cls: 'inc-jam', emoji: '🚗' },
-    7: { label: '車線規制', cls: 'inc-work', emoji: '🚧' },
-    8: { label: '通行止め', cls: 'inc-closed', emoji: '⛔' },
-    9: { label: '道路工事', cls: 'inc-work', emoji: '🚧' },
-    10: { label: '悪天候', cls: 'inc-weather', emoji: '⛈️' },
-    11: { label: '故障車', cls: 'inc-warn', emoji: '🚙' },
-    14: { label: '故障車', cls: 'inc-warn', emoji: '🚙' }
+  return {
+    icon: decoded.icon,
+    text: decoded.text,
+    temp: typeof temp === "number" ? temp.toFixed(1) : "--",
+    pop: typeof pop === "number" ? pop : "--"
   };
-  return map[cat] || { label: '交通規制', cls: 'inc-warn', emoji: '⚠️' };
 }
 
-async function fetchTomtomIncidentsAlongPolylines(encodedPolylines) {
-  const ttKey = getTomtomApiKey();
-  if (!ttKey || !Array.isArray(encodedPolylines) || encodedPolylines.length === 0) return [];
-
-  try {
-    const allPts = [];
-    encodedPolylines.forEach(enc => {
-      const pts = decodeEncodedPathSafe(enc);
-      const step = Math.max(1, Math.floor(pts.length / 180));
-      for (let i = 0; i < pts.length; i += step) {
-        allPts.push(pts[i]);
-      }
-      if (pts.length > 0) allPts.push(pts[pts.length - 1]);
-    });
-
-    if (allPts.length === 0) return [];
-
-    const chunkCount = Math.min(4, Math.max(1, Math.ceil(allPts.length / 60)));
-    const chunkSize = Math.ceil(allPts.length / chunkCount);
-    const bboxes = [];
-
-    for (let c = 0; c < chunkCount; c++) {
-      const slice = allPts.slice(c * chunkSize, (c + 1) * chunkSize);
-      if (slice.length === 0) continue;
-      let minLat = 90, maxLat = -90, minLng = 180, maxLng = -180;
-      slice.forEach(p => {
-        if (p.lat < minLat) minLat = p.lat;
-        if (p.lat > maxLat) maxLat = p.lat;
-        if (p.lng < minLng) minLng = p.lng;
-        if (p.lng > maxLng) maxLng = p.lng;
-      });
-      const pad = 0.02;
-      bboxes.push(`${(minLng - pad).toFixed(5)},${(minLat - pad).toFixed(5)},${(maxLng + pad).toFixed(5)},${(maxLat + pad).toFixed(5)}`);
+async function fetchAllLegWeathers(result, apiKey) {
+  const tasks = [];
+  for (const stratKey of ["mix", "hwy"]) {
+    const strat = result[stratKey];
+    for (const leg of strat.legs) {
+      tasks.push(
+        (async () => {
+          try {
+            const coords = await resolveLatLngForPlace(leg.to, leg.endLatLng, apiKey);
+            if (!coords) return;
+            const w = await fetchHourlyWeatherAt(coords.lat, coords.lng, leg.arrTime);
+            leg.weather = w;
+          } catch (e) {
+            console.warn("Leg weather fetch skipped:", leg.to, e);
+          }
+        })()
+      );
     }
+  }
+  await Promise.all(tasks);
+}
 
-    const fields = '{incidents{type,geometry{type,coordinates},properties{iconCategory,magnitudeOfDelay,events{description,code},from,to,roadNumbers,delay}}}';
+function updateDestinationWeatherBanner(destName, arrTimeObj, weatherObj) {
+  const banner = document.getElementById("weatherBanner");
+  const m = arrTimeObj.getMonth() + 1;
+  const d = arrTimeObj.getDate();
+  const timeStr = formatTime(arrTimeObj);
 
-    const responses = await Promise.all(bboxes.map(async (bbox) => {
-      const url = `https://api.tomtom.com/traffic/services/5/incidentDetails?key=${encodeURIComponent(ttKey)}&bbox=${bbox}&fields=${encodeURIComponent(fields)}&language=ja-JP&timeValidityFilter=present`;
-      const res = await fetch(url);
-      if (!res.ok) return [];
-      const data = await res.json();
-      return Array.isArray(data.incidents) ? data.incidents : [];
-    }));
+  document.getElementById("weatherTitle").textContent = `${destName} 最終到着予定（${m}/${d} ${timeStr}頃）の天気予報`;
 
-    const merged = responses.flat();
-    const seenKeys = new Set();
-    const filtered = [];
+  if (weatherObj) {
+    document.getElementById("weatherIcon").textContent = weatherObj.icon;
+    document.getElementById("weatherDesc").textContent = `${weatherObj.text}（現地ピンポイント予報）`;
+    document.getElementById("weatherTemp").textContent = `気温 ${weatherObj.temp}℃`;
+    document.getElementById("weatherPop").textContent = `降水確率 ${weatherObj.pop}%`;
+    banner.classList.add("show");
+  } else {
+    document.getElementById("weatherIcon").textContent = "📅";
+    document.getElementById("weatherDesc").textContent = "予報対象期間外（過去日時または16日以上先）";
+    document.getElementById("weatherTemp").textContent = "気温 --℃";
+    document.getElementById("weatherPop").textContent = "降水確率 --%";
+    banner.classList.add("show");
+  }
+}
 
-    for (const inc of merged) {
-      const props = inc.properties || {};
-      const cat = props.iconCategory || 0;
-      if (cat === 6 && (props.magnitudeOfDelay || 0) < 2) continue;
+function decodeWmoWeather(code) {
+  if (code === 0) return { icon: "☀️", text: "快晴" };
+  if (code === 1) return { icon: "🌤️", text: "晴れ" };
+  if (code === 2) return { icon: "⛅", text: "晴れ時々曇り" };
+  if (code === 3) return { icon: "☁️", text: "曇り" };
+  if (code === 45 || code === 48) return { icon: "🌫️", text: "霧" };
+  if (code >= 51 && code <= 57) return { icon: "🌦️", text: "霧雨" };
+  if (code >= 61 && code <= 67) return { icon: "☔", text: "雨" };
+  if (code >= 71 && code <= 77) return { icon: "❄️", text: "雪" };
+  if (code >= 80 && code <= 82) return { icon: "🌧️", text: "にわか雨" };
+  if (code >= 85 && code <= 86) return { icon: "🌨️", text: "にわか雪" };
+  if (code >= 95) return { icon: "⛈️", text: "雷雨" };
+  return { icon: "⛅", text: "晴れ時々曇り" };
+}
 
-      let coord = null;
-      if (inc.geometry?.type === 'Point' && Array.isArray(inc.geometry.coordinates)) {
-        coord = { lng: inc.geometry.coordinates[0], lat: inc.geometry.coordinates[1] };
-      } else if (inc.geometry?.type === 'LineString' && Array.isArray(inc.geometry.coordinates?.[0])) {
-        const mid = inc.geometry.coordinates[Math.floor(inc.geometry.coordinates.length / 2)];
-        coord = { lng: mid[0], lat: mid[1] };
-      }
-      if (!coord) continue;
+/* ==========================================================================
+   9. 3ルート戦略比較カード描画
+   ========================================================================== */
+function renderStrategyComparison(res) {
+  const wpCount = res.stayMins.length;
+  const legCount = res.mix.legs.length;
+  const totalStay = res.mix.totalStayMin;
 
-      let nearRoute = false;
-      for (let i = 0; i < allPts.length; i++) {
-        if (approxDistMeters(coord.lat, coord.lng, allPts[i].lat, allPts[i].lng) <= 600) {
-          nearRoute = true;
-          break;
+  document.getElementById("compareHeaderTitle").textContent =
+    `3ルート戦略比較（経由地${wpCount}ヶ所 / 全${legCount}区間 / 滞在計${formatDuration(totalStay)}）`;
+
+  const localBase = res.local;
+  const candidates = [
+    { key: "hwy", title: "全高速", data: res.hwy },
+    {
+      key: "mix",
+      title: `ミックス (${res.mixModes.map((m) => (m === "hwy" ? "高速" : "下道")).join("➔")})`,
+      data: res.mix
+    },
+    { key: "local", title: "全下道", data: res.local }
+  ];
+
+  candidates.forEach((c) => {
+    if (c.key === "local") {
+      c.savedMin = 0;
+      c.extraCost = 0;
+      c.cospaPerHour = Infinity;
+    } else {
+      c.savedMin = localBase.totalMoveMin - c.data.totalMoveMin;
+      c.extraCost = c.data.totalCost - localBase.totalCost;
+      c.cospaPerHour = c.savedMin > 0 ? Math.round(c.extraCost / (c.savedMin / 60)) : Infinity;
+    }
+  });
+
+  let bestKey = null;
+  let bestScore = Infinity;
+  candidates.forEach((c) => {
+    if (c.key !== "local" && c.savedMin >= 15 && c.cospaPerHour < bestScore) {
+      bestScore = c.cospaPerHour;
+      bestKey = c.key;
+    }
+  });
+
+  const split = res.opts.splitCount;
+  const grid = document.getElementById("strategyCards");
+  grid.innerHTML = candidates
+    .map((c) => {
+      const d = c.data;
+      const isBest = c.key === bestKey;
+      const hasDisc = d.totalNormalToll > d.totalFinalToll;
+      const tagText =
+        c.key === "local"
+          ? "一般道優先"
+          : hasDisc
+          ? "ETC割引 (-30%反映)"
+          : "ETC通常料金";
+
+      const diffText =
+        c.key === "local"
+          ? "基準ルート"
+          : `${c.savedMin >= 0 ? "-" + c.savedMin : "+" + Math.abs(c.savedMin)}分 (${c.extraCost >= 0 ? "+" : ""}${c.extraCost.toLocaleString()}円)`;
+
+      const cospaText =
+        c.key === "local"
+          ? "コスト最安"
+          : c.savedMin > 0
+          ? `${c.cospaPerHour.toLocaleString()}円 / 1h短縮`
+          : "時間短縮なし";
+
+      const perPersonHtml =
+        split > 1
+          ? `<div style="font-size:12px; font-weight:800; color:#fde047;">1人あたり ${Math.round(d.totalCost / split).toLocaleString()}円（${split}人割）</div>`
+          : "";
+
+      return `
+        <div class="strat-card ${isBest ? "best" : ""}">
+          ${isBest ? `<div class="best-badge">🏆 時間コスパ最良</div>` : ""}
+          <div>
+            <div class="strat-name">${escapeHtml(c.title)}</div>
+            <div class="strat-time-range">${formatTime(d.startTime)}発 ➔ ${formatTime(d.endTime)}最終着</div>
+            <div class="strat-tag">${tagText}</div>
+
+            <table class="strat-table">
+              <tr><td>距離</td><td>${d.totalDistKm.toFixed(1)} km</td></tr>
+              <tr><td>所要時間</td><td>走行${formatDuration(d.totalMoveMin)}＋滞在${formatDuration(d.totalStayMin)}</td></tr>
+              <tr><td>燃料費</td><td>約${d.fuelCost.toLocaleString()}円</td></tr>
+              <tr><td>高速代</td><td>${d.totalFinalToll.toLocaleString()}円</td></tr>
+              <tr><td>下道比</td><td>${diffText}</td></tr>
+              <tr><td>時間コスパ</td><td>${cospaText}</td></tr>
+            </table>
+          </div>
+
+          <div class="strat-total-box">
+            <div>
+              <div class="strat-total-price">計 ${d.totalCost.toLocaleString()}円</div>
+              ${perPersonHtml}
+            </div>
+            <div class="strat-total-sub">燃料費 ＋ ETC料金</div>
+          </div>
+        </div>
+      `;
+    })
+    .join("");
+}
+
+/* ==========================================================================
+   10. 区間別タイムスケジュール（到着地天気バッジ付）・ETC割引内訳＆ナビ連携
+   ========================================================================== */
+function switchDetailTab(tab) {
+  currentDetailTab = tab;
+  document.getElementById("tabMixDetail").classList.toggle("active", tab === "mix");
+  document.getElementById("tabHwyDetail").classList.toggle("active", tab === "hwy");
+  if (lastResult) {
+    renderDetailSection(lastResult, tab);
+  }
+}
+
+function renderDetailSection(res, tab) {
+  const hwy = res.hwy;
+  const mix = res.mix;
+  const target = tab === "mix" ? mix : hwy;
+  const labelName = tab === "mix" ? "ミックスルート" : "全高速ルート";
+
+  document.getElementById("tollSummaryBox").innerHTML = `
+    <div>【全高速ルート】 通常ETC: ${hwy.totalNormalToll.toLocaleString()}円 ➔ <span class="etc-disc">適用後: ${hwy.totalFinalToll.toLocaleString()}円</span></div>
+    <div>【ミックスルート（全${mix.legs.length}区間合計 / 滞在計 ${formatDuration(mix.totalStayMin)}）】 通常ETC: ${mix.totalNormalToll.toLocaleString()}円 ➔ <span class="etc-disc">適用後: ${mix.totalFinalToll.toLocaleString()}円</span></div>
+  `;
+
+  document.getElementById("legDetailTitle").textContent =
+    `▼ ${labelName} 区間別タイムテーブル＆適用ETC明細（到着時刻の現地天気付）`;
+
+  const listEl = document.getElementById("legTimelineList");
+  listEl.innerHTML = target.legs
+    .map((leg) => {
+      let etcHtml = "ETC 0円";
+      if (leg.isHwy) {
+        if (leg.normalToll > leg.finalToll) {
+          etcHtml = `<span class="etc-disc">${leg.discountLabel} ETC ${leg.finalToll.toLocaleString()}円</span> <span class="etc-orig">(通常${leg.normalToll.toLocaleString()}円)</span>`;
+        } else {
+          etcHtml = `ETC ${leg.finalToll.toLocaleString()}円`;
         }
       }
-      if (!nearRoute) continue;
 
-      const road = (props.roadNumbers && props.roadNumbers.length > 0) ? props.roadNumbers.join(' / ') : '';
-      const fromText = props.from || '';
-      const toText = props.to || '';
-      const desc = (props.events && props.events.length > 0)
-        ? props.events.map(e => e.description).filter(Boolean).join('・')
-        : '';
-      const dedupKey = `${cat}_${road}_${fromText}_${desc}`;
-      if (seenKeys.has(dedupKey)) continue;
-      seenKeys.add(dedupKey);
+      const wpTag = leg.toWaypointNumber
+        ? `経由地${leg.toWaypointNumber}（${escapeHtml(leg.to)}）`
+        : escapeHtml(leg.to);
+      const stayHtml =
+        leg.stayMin > 0
+          ? `<span class="stay-pill">⏱ ${wpTag} 滞在${leg.stayMin}分 ➔ ${formatTime(leg.nextDepTime)}発</span>`
+          : "";
 
-      const meta = getTomtomIconLabel(cat);
-      filtered.push({
-        lat: coord.lat,
-        lng: coord.lng,
-        category: cat,
-        label: meta.label,
-        cls: meta.cls,
-        emoji: meta.emoji,
-        road,
-        from: fromText,
-        to: toText,
-        desc: desc || meta.label,
-        delayMin: props.delay ? Math.round(props.delay / 60) : 0
+      const weatherHtml = leg.weather
+        ? `<span class="leg-weather-pill">${leg.weather.icon} ${escapeHtml(leg.to)}到着時: ${leg.weather.text} ${leg.weather.temp}℃ / 降水${leg.weather.pop}%</span>`
+        : "";
+
+      const badgesRow =
+        stayHtml || weatherHtml
+          ? `<div class="leg-badges-row">${stayHtml}${weatherHtml}</div>`
+          : "";
+
+      return `
+        <li class="leg-item">
+          <div class="leg-top">
+            <span class="time-pill">${formatTime(leg.depTime)}発 ➔ ${formatTime(leg.arrTime)}着</span>
+            <span class="mode-pill ${leg.isHwy ? "" : "local"}">区間${leg.index}（${leg.isHwy ? "高速" : "下道"}）</span>
+            <strong>${escapeHtml(leg.from)} ➔ ${escapeHtml(leg.to)}</strong>
+          </div>
+          <div style="color:var(--text-muted); font-size:12px; font-weight:700;">
+            （${leg.distanceKm.toFixed(1)}km / 移動${formatDuration(leg.durationMin)} / ${etcHtml}）
+          </div>
+          ${badgesRow}
+        </li>
+      `;
+    })
+    .join("");
+
+  document.getElementById("naviSectionTitle").textContent =
+    `▼ ${labelName} 区間別ナビ開始（全${target.legs.length}区間）`;
+
+  const legNaviEl = document.getElementById("legNaviGrid");
+  let naviHtml = target.legs
+    .map((leg) => {
+      const url = buildGoogleMapsDirUrl(leg.from, leg.to, [], !leg.isHwy);
+      return `<a class="btn-navi" href="${url}" target="_blank" rel="noopener">区間${leg.index} を開始（${escapeHtml(leg.from)} ➔ ${escapeHtml(leg.to)}）</a>`;
+    })
+    .join("");
+
+  const allWaypoints = res.points.slice(1, -1);
+  const bulkMixUrl = buildGoogleMapsDirUrl(res.points[0], res.points[res.points.length - 1], allWaypoints, false);
+  naviHtml += `<a class="btn-navi full" href="${bulkMixUrl}" target="_blank" rel="noopener">全経由地まとめてGoogleマップで開く</a>`;
+  legNaviEl.innerHTML = naviHtml;
+
+  const bulkHwyUrl = buildGoogleMapsDirUrl(res.points[0], res.points[res.points.length - 1], allWaypoints, false);
+  const bulkLocalUrl = buildGoogleMapsDirUrl(res.points[0], res.points[res.points.length - 1], allWaypoints, true);
+  document.getElementById("bulkNaviGrid").innerHTML = `
+    <a class="btn-navi dark" href="${bulkHwyUrl}" target="_blank" rel="noopener">全高速優先（経由地含む）でナビ開始</a>
+    <a class="btn-navi dark" href="${bulkLocalUrl}" target="_blank" rel="noopener">全下道優先（経由地含む）でナビ開始</a>
+  `;
+}
+
+function buildGoogleMapsDirUrl(origin, destination, waypointsArr, avoidHighways) {
+  const params = new URLSearchParams();
+  params.set("api", "1");
+  params.set("origin", origin);
+  params.set("destination", destination);
+  params.set("travelmode", "driving");
+  if (waypointsArr && waypointsArr.length > 0) {
+    params.set("waypoints", waypointsArr.join("|"));
+  }
+  if (avoidHighways) {
+    params.set("avoid", "highways,tolls");
+  }
+  return `https://www.google.com/maps/dir/?${params.toString()}`;
+}
+
+/* ==========================================================================
+   11. Google Maps JS API & ポリライン・ピン・渋滞レイヤー描画
+   ========================================================================== */
+function ensureGoogleMapsLoaded(apiKey) {
+  if (window.google && window.google.maps && window.google.maps.geometry) {
+    return Promise.resolve();
+  }
+  if (mapsScriptLoaded) {
+    return new Promise((resolve) => {
+      const timer = setInterval(() => {
+        if (window.google && window.google.maps && window.google.maps.geometry) {
+          clearInterval(timer);
+          resolve();
+        }
+      }, 100);
+    });
+  }
+  mapsScriptLoaded = true;
+  return new Promise((resolve, reject) => {
+    const script = document.createElement("script");
+    script.src = `https://maps.googleapis.com/maps/api/js?key=${encodeURIComponent(apiKey)}&libraries=geometry&language=ja`;
+    script.async = true;
+    script.onload = () => resolve();
+    script.onerror = () => reject(new Error("Google Maps JavaScript API の読み込みに失敗しました"));
+    document.head.appendChild(script);
+  });
+}
+
+function toggleTrafficLayer() {
+  isTrafficOn = !isTrafficOn;
+  const btn = document.getElementById("btnTrafficToggle");
+  btn.textContent = `🚦 渋滞線：${isTrafficOn ? "ON" : "OFF"}`;
+  btn.classList.toggle("active", isTrafficOn);
+  if (trafficLayer && gMap) {
+    trafficLayer.setMap(isTrafficOn ? gMap : null);
+  }
+}
+
+function switchMapRoute(mode) {
+  currentMapMode = mode;
+  document.getElementById("btnMapMix").classList.toggle("active", mode === "mix");
+  document.getElementById("btnMapHwy").classList.toggle("active", mode === "hwy");
+  document.getElementById("btnMapLocal").classList.toggle("active", mode === "local");
+  if (lastResult) {
+    renderMapRoutes(lastResult, mode);
+  }
+}
+
+function renderMapRoutes(res, mode) {
+  const mapEl = document.getElementById("map");
+  if (!gMap) {
+    gMap = new google.maps.Map(mapEl, {
+      center: { lat: 35.248, lng: 136.78 },
+      zoom: 10,
+      mapTypeControl: false,
+      streetViewControl: false,
+      fullscreenControl: true
+    });
+    trafficLayer = new google.maps.TrafficLayer();
+  }
+
+  trafficLayer.setMap(isTrafficOn ? gMap : null);
+
+  mapPolylines.forEach((p) => p.setMap(null));
+  mapPolylines = [];
+  mapMarkers.forEach((m) => m.setMap(null));
+  mapMarkers = [];
+
+  const strat = res[mode];
+  const bounds = new google.maps.LatLngBounds();
+
+  strat.legs.forEach((leg, idx) => {
+    if (leg.encodedPolyline && google.maps.geometry && google.maps.geometry.encoding) {
+      const path = google.maps.geometry.encoding.decodePath(leg.encodedPolyline);
+      path.forEach((pt) => bounds.extend(pt));
+
+      const strokeColor = leg.isHwy ? "#2563eb" : "#f97316";
+      const poly = new google.maps.Polyline({
+        path,
+        geodesic: true,
+        strokeColor,
+        strokeOpacity: 0.9,
+        strokeWeight: 6,
+        map: gMap
       });
+      mapPolylines.push(poly);
+
+      if (idx === 0 && path.length > 0) {
+        addPinMarker(path[0], "S", "#16a34a", `出発: ${leg.from}`);
+      }
+      if (path.length > 0) {
+        const isLast = idx === strat.legs.length - 1;
+        const label = isLast ? "G" : String(idx + 1);
+        const color = isLast ? "#dc2626" : "#0f172a";
+        addPinMarker(path[path.length - 1], label, color, `${isLast ? "目的地" : "経由地" + (idx + 1)}: ${leg.to}`);
+      }
     }
+  });
 
-    const priority = { 8: 1, 1: 2, 7: 3, 9: 4, 3: 5, 11: 6, 14: 6, 6: 7 };
-    filtered.sort((a, b) => (priority[a.category] || 9) - (priority[b.category] || 9));
-    return filtered.slice(0, 15);
-  } catch (e) {
-    return [];
+  if (!bounds.isEmpty()) {
+    gMap.fitBounds(bounds);
   }
 }
 
-// ===== 渋滞・予測信頼度バッジ生成 =====
-function buildTrafficBadgeHtml({ googleSec, staticSec, pessimisticSec, tomtomSec, isFuture }) {
-  const delayMin = Math.max(0, Math.round((googleSec - staticSec) / 60));
+function addPinMarker(position, labelText, bgColor, titleText) {
+  const svgPin = `<svg xmlns="http://www.w3.org/2000/svg" width="34" height="42" viewBox="0 0 34 42">
+    <path d="M17 0C7.6 0 0 7.6 0 17c0 12.7 17 25 17 25s17-12.3 17-25C34 7.6 26.4 0 17 0z" fill="${bgColor}"/>
+    <circle cx="17" cy="16" r="11" fill="#ffffff"/>
+    <text x="17" y="21" text-anchor="middle" font-size="13" font-weight="bold" font-family="sans-serif" fill="${bgColor}">${labelText}</text>
+  </svg>`;
 
-  let statusText = '🟢 スムーズ';
-  let statusCls = 'tr-smooth';
-  if (delayMin >= 15) {
-    statusText = `🔴 渋滞 (+${delayMin}分)`;
-    statusCls = 'tr-jam';
-  } else if (delayMin >= 5) {
-    statusText = `🟡 やや混雑 (+${delayMin}分)`;
-    statusCls = 'tr-slow';
-  }
-
-  let subNote = '';
-  let maxRiskSec = googleSec;
-
-  if (pessimisticSec && pessimisticSec > googleSec + 180) {
-    maxRiskSec = Math.max(maxRiskSec, pessimisticSec);
-  }
-  if (tomtomSec && tomtomSec > googleSec + 180) {
-    maxRiskSec = Math.max(maxRiskSec, tomtomSec);
-  }
-
-  if (tomtomSec !== null && tomtomSec !== undefined) {
-    const diffMin = Math.round((tomtomSec - googleSec) / 60);
-    const absDiff = Math.abs(diffMin);
-    if (absDiff <= 5) {
-      subNote = '信頼度: 高（Google・TomTom一致）';
-    } else if (absDiff <= 14) {
-      const sign = diffMin > 0 ? `+${diffMin}` : `${diffMin}`;
-      subNote = `信頼度: 中（TomTom比 ${sign}分差）`;
-    } else {
-      const sign = diffMin > 0 ? `+${diffMin}` : `${diffMin}`;
-      subNote = `⚠️ 変動リスク（TomTom比 ${sign}分差）`;
+  const marker = new google.maps.Marker({
+    position,
+    map: gMap,
+    title: titleText,
+    icon: {
+      url: "data:image/svg+xml;charset=utf-8," + encodeURIComponent(svgPin),
+      scaledSize: new google.maps.Size(34, 42),
+      anchor: new google.maps.Point(17, 42)
     }
-  } else if (isFuture && pessimisticSec) {
-    const worstExtraMin = Math.max(0, Math.round((pessimisticSec - googleSec) / 60));
-    subNote = worstExtraMin >= 5
-      ? `予測ブレ幅: 最大 +${worstExtraMin}分リスク`
-      : '予測ブレ幅: 小（安定予測）';
-  } else {
-    subNote = delayMin > 0
-      ? `通常時より +${delayMin}分の遅延発生中`
-      : 'リアルタイム渋滞なし・順調';
-  }
-
-  return {
-    html: `
-      <div class="traffic-badge ${statusCls}">
-        <span class="tr-main">${statusText}</span>
-        <span class="tr-sub">${escapeHtml(subNote)}</span>
-      </div>
-    `,
-    maxRiskSec
-  };
+  });
+  mapMarkers.push(marker);
 }
 
-function extractApiToll(route, avoidTolls) {
-  if (avoidTolls) {
-    return { toll: 0, sourceLabel: '一般道優先（有料道路回避）' };
-  }
-
-  const prices = route?.travelAdvisory?.tollInfo?.estimatedPrice;
-  if (!Array.isArray(prices) || prices.length === 0) {
-    return { toll: 0, sourceLabel: '根拠: Google Routes API（有料区間なし／料金データなし）' };
-  }
-
-  let totalJpy = 0;
-  let hasJpy = false;
-  for (const p of prices) {
-    if (p.currencyCode === 'JPY') {
-      hasJpy = true;
-      const units = parseInt(p.units || '0', 10);
-      const nanos = p.nanos ? Math.round(p.nanos / 1e9) : 0;
-      totalJpy += units + nanos;
-    }
-  }
-
-  if (!hasJpy) {
-    return { toll: 0, sourceLabel: '根拠: Google Routes API（日本円料金データなし）' };
-  }
-
-  return {
-    toll: totalJpy,
-    sourceLabel: '根拠: Google Routes API（ETC参照）'
-  };
-}
-
-function formatDuration(sec) {
-  const totalMin = Math.round(sec / 60);
-  const h = Math.floor(totalMin / 60);
-  const m = totalMin % 60;
-  return h > 0 ? `${h}時間${m}分` : `${m}分`;
-}
-
-function formatShortDurationFromMin(totalMin) {
-  const absMin = Math.abs(totalMin);
-  const h = Math.floor(absMin / 60);
-  const m = absMin % 60;
-  if (h > 0 && m > 0) return `${h}時間${m}分`;
-  if (h > 0) return `${h}時間`;
-  return `${m}分`;
-}
-
-function formatHHMM(dateObj) {
-  const hh = String(dateObj.getHours()).padStart(2, '0');
-  const mm = String(dateObj.getMinutes()).padStart(2, '0');
+/* ==========================================================================
+   12. ユーティリティ
+   ========================================================================== */
+function formatTime(dt) {
+  const hh = String(dt.getHours()).padStart(2, "0");
+  const mm = String(dt.getMinutes()).padStart(2, "0");
   return `${hh}:${mm}`;
 }
 
-function calcStartEndTime(baseDt, mode, durationSec, maxRiskSec = null) {
-  const hasRange = maxRiskSec && (maxRiskSec - durationSec >= 300);
-  if (mode === 'departure') {
-    const start = new Date(baseDt.getTime());
-    const end = new Date(baseDt.getTime() + durationSec * 1000);
-    if (hasRange) {
-      const worstEnd = new Date(baseDt.getTime() + maxRiskSec * 1000);
-      return { start, end, text: `${formatHHMM(start)}発 ➔ ${formatHHMM(end)}〜${formatHHMM(worstEnd)}着` };
-    }
-    return { start, end, text: `${formatHHMM(start)}発 ➔ ${formatHHMM(end)}着` };
-  } else {
-    const end = new Date(baseDt.getTime());
-    const start = new Date(baseDt.getTime() - durationSec * 1000);
-    if (hasRange) {
-      const earlyStart = new Date(baseDt.getTime() - maxRiskSec * 1000);
-      return { start, end, text: `${formatHHMM(earlyStart)}〜${formatHHMM(start)}発 ➔ ${formatHHMM(end)}着` };
-    }
-    return { start, end, text: `${formatHHMM(start)}発 ➔ ${formatHHMM(end)}着` };
-  }
+function formatDuration(totalMin) {
+  const m = Math.max(0, Math.round(totalMin));
+  const h = Math.floor(m / 60);
+  const rem = m % 60;
+  if (h > 0 && rem > 0) return `${h}時間${rem}分`;
+  if (h > 0) return `${h}時間`;
+  return `${rem}分`;
 }
 
-// ===== 高速の費用対効果（下道比・時間コスパ）HTML生成 =====
-function buildRoiRowsHtml(routeTotal, routeSec, loTotal, loSec, isBaseLocal) {
-  if (isBaseLocal) {
-    return `
-      <div class="metric-row roi-row"><span>下道比</span><b>基準ルート</b></div>
-      <div class="metric-row roi-row"><span>時間コスパ</span><b class="roi-good">コスト最安</b></div>
-    `;
-  }
-
-  const savedMin = Math.round((loSec - routeSec) / 60);
-  const extraCost = routeTotal - loTotal;
-
-  if (savedMin > 0 && extraCost > 0) {
-    const perHourCost = Math.round((extraCost / savedMin) * 60);
-    const rateClass = perHourCost <= 2500 ? 'roi-good' : (perHourCost <= 4000 ? 'roi-warn' : 'roi-bad');
-    return `
-      <div class="metric-row roi-row">
-        <span>下道比</span>
-        <b>-${formatShortDurationFromMin(savedMin)} (+${extraCost.toLocaleString()}円)</b>
-      </div>
-      <div class="metric-row roi-row">
-        <span>時間コスパ</span>
-        <b class="${rateClass}">${perHourCost.toLocaleString()}円 / 1h短縮</b>
-      </div>
-    `;
-  }
-
-  if (savedMin > 0 && extraCost <= 0) {
-    return `
-      <div class="metric-row roi-row">
-        <span>下道比</span>
-        <b class="roi-good">-${formatShortDurationFromMin(savedMin)} (${extraCost.toLocaleString()}円)</b>
-      </div>
-      <div class="metric-row roi-row">
-        <span>時間コスパ</span>
-        <b class="roi-good">時間・費用とも有利</b>
-      </div>
-    `;
-  }
-
-  const costText = extraCost >= 0 ? `+${extraCost.toLocaleString()}円` : `${extraCost.toLocaleString()}円`;
-  return `
-    <div class="metric-row roi-row">
-      <span>下道比</span>
-      <b class="roi-bad">短縮なし (${costText})</b>
-    </div>
-    <div class="metric-row roi-row">
-      <span>時間コスパ</span>
-      <b class="roi-bad">効果薄（下道推奨）</b>
-    </div>
-  `;
+function escapeHtml(str) {
+  return String(str || "")
+    .replace(/&/g, "&amp;")
+    .replace(/</g, "&lt;")
+    .replace(/>/g, "&gt;")
+    .replace(/"/g, "&quot;");
 }
 
-// ===== インシデントパネル制御 =====
-function toggleIncidentBody() {
-  const body = document.getElementById('incidentBody');
-  const txt = document.getElementById('incidentToggleText');
-  if (body.style.display === 'none') {
-    body.style.display = 'block';
-    txt.innerText = '▲ 閉じる';
-  } else {
-    body.style.display = 'none';
-    txt.innerText = '▼ 開く';
-  }
+function escapeJs(str) {
+  return String(str || "").replace(/\\/g, "\\\\").replace(/'/g, "\\'");
 }
 
-function renderIncidentsPanel(incidents, hasTomtom) {
-  const wrap = document.getElementById('incidentWrap');
-  const titleEl = document.getElementById('incidentWrapTitle');
-  const bodyEl = document.getElementById('incidentBody');
-
-  if (!hasTomtom) {
-    wrap.style.display = 'none';
-    return;
-  }
-
-  wrap.style.display = 'block';
-  if (!incidents || incidents.length === 0) {
-    titleEl.innerText = '✅ ルート周辺の事故・工事・規制情報（0件）';
-    bodyEl.innerHTML = '<div class="hw-empty">現在、ルート周辺で重大な事故・通行止め・工事規制は報告されていません（TomTom Traffic調べ）。</div>';
-    return;
-  }
-
-  titleEl.innerText = `🚨 ルート周辺の事故・工事・規制情報（${incidents.length}件検出）`;
-  bodyEl.innerHTML = incidents.map(inc => {
-    const locTitle = [inc.road, inc.from && inc.to ? `${inc.from} 〜 ${inc.to}` : (inc.from || inc.to)]
-      .filter(Boolean)
-      .join('｜');
-    const delayBadge = inc.delayMin > 0 ? `<span class="inc-delay">+${inc.delayMin}分遅延</span>` : '';
-    return `
-      <div class="inc-item">
-        <div class="inc-head">
-          <span class="inc-tag ${inc.cls}">${inc.emoji} ${escapeHtml(inc.label)}</span>
-          <span class="inc-road">${escapeHtml(locTitle || 'ルート周辺区間')}</span>
-          ${delayBadge}
-        </div>
-        <div class="inc-desc">${escapeHtml(inc.desc)}</div>
-      </div>
-    `;
-  }).join('');
-}
-
-// ===== 比較実行 =====
-async function calculateAll() {
-  let origin = document.getElementById('origin').value.trim();
-  const dest = document.getElementById('destination').value.trim();
-  const eff = parseFloat(document.getElementById('fuelEfficiency').value) || 15;
-  const gas = parseFloat(document.getElementById('gasPrice').value) || 160;
-  const timeMode = document.getElementById('timeMode').value;
-  const baseDt = getSelectedDateTime();
-  const isFuture = (timeMode === 'departure') && (baseDt.getTime() > Date.now() + 120000);
-  const apiDepartureDt = (timeMode === 'departure') ? baseDt : null;
-  const hasTomtom = getTomtomApiKey().length > 0;
-
-  if (!origin || !dest) return alert('出発地と目的地を入力してください');
-
-  if (origin === '現在地' && navigator.geolocation) {
-    try {
-      const pos = await new Promise((resolve, reject) =>
-        navigator.geolocation.getCurrentPosition(resolve, reject, { enableHighAccuracy: true, timeout: 10000 })
-      );
-      const lat = pos.coords.latitude.toFixed(5);
-      const lng = pos.coords.longitude.toFixed(5);
-      origin = `📍現在地 (${lat}, ${lng})`;
-      document.getElementById('origin').value = origin;
-    } catch (e) {
-      return alert('現在地の取得に失敗しました。位置情報の許可を確認してください。');
-    }
-  }
-
-  currentOrigin = origin;
-  currentDest = dest;
-  currentMixLegs = [];
-
-  const validWps = waypoints
-    .map(w => ({ name: w.name.trim(), modeAfter: w.modeAfter }))
-    .filter(w => w.name !== "");
-
-  const resultArea = document.getElementById('resultArea');
-  const compareGrid = document.getElementById('compareGrid');
-  const diffBanner = document.getElementById('diffBanner');
-  const summaryBar = document.getElementById('trafficSummaryBar');
-  const navButtons = document.getElementById('navButtons');
-  const hwDetailWrap = document.getElementById('hwDetailWrap');
-  const incidentWrap = document.getElementById('incidentWrap');
-
-  resultArea.style.display = 'block';
-  diffBanner.innerHTML = hasTomtom
-    ? 'Google Routes × TomTom API からマルチソース渋滞・ETC料金・IC詳細を解析中...'
-    : 'Google Routes API からルート・渋滞状況・ETC料金を取得中...';
-  summaryBar.style.display = 'none';
-  compareGrid.innerHTML = '';
-  navButtons.style.display = 'none';
-  hwDetailWrap.style.display = 'none';
-  incidentWrap.style.display = 'none';
-
-  const [hwRoute, localRoute, hwPessRoute, loPessRoute] = await Promise.all([
-    fetchRoute(origin, dest, false, apiDepartureDt, isFuture ? 'BEST_GUESS' : null),
-    fetchRoute(origin, dest, true, apiDepartureDt, isFuture ? 'BEST_GUESS' : null),
-    isFuture ? fetchRoute(origin, dest, false, apiDepartureDt, 'PESSIMISTIC') : Promise.resolve(null),
-    isFuture ? fetchRoute(origin, dest, true, apiDepartureDt, 'PESSIMISTIC') : Promise.resolve(null)
-  ]);
-
-  if (!hwRoute || !localRoute) {
-    diffBanner.innerHTML = 'ルートの取得に失敗しました。地名または通信状況を確認してください。';
-    return;
-  }
-
-  const startLatLng = hwRoute.legs?.[0]?.startLocation?.latLng;
-  const destLatLng = hwRoute.legs?.[hwRoute.legs.length - 1]?.endLocation?.latLng;
-
-  const weatherPromise = destLatLng
-    ? fetchDestinationWeatherData(destLatLng.latitude, destLatLng.longitude)
-    : Promise.resolve(null);
-
-  const ttHwPromise = (hasTomtom && startLatLng && destLatLng)
-    ? fetchTomtomRouteSec([startLatLng, destLatLng], false, apiDepartureDt)
-    : Promise.resolve(null);
-
-  const ttLoPromise = (hasTomtom && startLatLng && destLatLng)
-    ? fetchTomtomRouteSec([startLatLng, destLatLng], true, apiDepartureDt)
-    : Promise.resolve(null);
-
-  const hwDist = hwRoute.distanceMeters / 1000;
-  const hwSec = parseInt(hwRoute.duration.replace('s', ''), 10);
-  const hwStaticSec = hwRoute.staticDuration ? parseInt(hwRoute.staticDuration.replace('s', ''), 10) : hwSec;
-  const hwPessSec = hwPessRoute?.duration ? parseInt(hwPessRoute.duration.replace('s', ''), 10) : null;
-  const hwGas = Math.round((hwDist / eff) * gas);
-  const hwTollObj = extractApiToll(hwRoute, false);
-  const hwToll = hwTollObj.toll;
-  const hwTotal = hwGas + hwToll;
-
-  const loDist = localRoute.distanceMeters / 1000;
-  const loSec = parseInt(localRoute.duration.replace('s', ''), 10);
-  const loStaticSec = localRoute.staticDuration ? parseInt(localRoute.staticDuration.replace('s', ''), 10) : loSec;
-  const loPessSec = loPessRoute?.duration ? parseInt(loPessRoute.duration.replace('s', ''), 10) : null;
-  const loGas = Math.round((loDist / eff) * gas);
-  const loTotal = loGas;
-
-  // 全高速ルートのタイムライン抽出＆座標からのIC・ランプ名補完
-  const hwTimelineItems = extractHighwayTimeline(hwRoute, hwToll);
-  const hwTimelinePromise = resolveMissingFacilityNames(hwTimelineItems).then(resolvedItems => {
-    latestHwDetailHtml = `
-      <div class="hw-leg-block">
-        <div class="hw-leg-head">${escapeHtml(formatDisplayOrigin(origin))} ➔ ${escapeHtml(dest)}</div>
-        ${buildTimelineHtml(resolvedItems)}
-      </div>
-    `;
-  });
-  latestMixDetailHtml = "";
-
-  // ミックスルート計算
-  let mixData = null;
-  const allEncodedPolysForIncidents = [
-    hwRoute.polyline?.encodedPolyline,
-    localRoute.polyline?.encodedPolyline
-  ].filter(Boolean);
-
-  if (validWps.length > 0) {
-    const legDefs = [];
-    legDefs.push({ from: origin, to: validWps[0].name, avoidTolls: firstSegmentMode === 'local' });
-    for (let i = 0; i < validWps.length; i++) {
-      const to = (i === validWps.length - 1) ? dest : validWps[i + 1].name;
-      legDefs.push({ from: validWps[i].name, to, avoidTolls: validWps[i].modeAfter === 'local' });
-    }
-
-    let totalDist = 0;
-    let totalSec = 0;
-    let totalStaticSec = 0;
-    let totalPessSec = 0;
-    let totalTtSec = 0;
-    let ttAllLegsOk = hasTomtom;
-    let totalToll = 0;
-    let runningDt = apiDepartureDt ? new Date(apiDepartureDt.getTime()) : null;
-    const polylines = [];
-    const modeLabels = [];
-    const mixLegDetailBlocks = [];
-    let allSuccess = true;
-    let hasHighwayLeg = false;
-
-    for (let i = 0; i < legDefs.length; i++) {
-      const leg = legDefs[i];
-      const [route, pessRoute] = await Promise.all([
-        fetchRoute(leg.from, leg.to, leg.avoidTolls, runningDt, isFuture ? 'BEST_GUESS' : null),
-        isFuture ? fetchRoute(leg.from, leg.to, leg.avoidTolls, runningDt, 'PESSIMISTIC') : Promise.resolve(null)
-      ]);
-
-      if (!route) {
-        allSuccess = false;
-        break;
-      }
-
-      const d = route.distanceMeters / 1000;
-      const s = parseInt(route.duration.replace('s', ''), 10);
-      const stSec = route.staticDuration ? parseInt(route.staticDuration.replace('s', ''), 10) : s;
-      const psSec = pessRoute?.duration ? parseInt(pessRoute.duration.replace('s', ''), 10) : s;
-      const tObj = extractApiToll(route, leg.avoidTolls);
-
-      if (ttAllLegsOk) {
-        const legStart = route.legs?.[0]?.startLocation?.latLng;
-        const legEnd = route.legs?.[route.legs.length - 1]?.endLocation?.latLng;
-        const ttLeg = (legStart && legEnd)
-          ? await fetchTomtomRouteSec([legStart, legEnd], leg.avoidTolls, runningDt)
-          : null;
-        if (ttLeg) {
-          totalTtSec += ttLeg.sec;
-        } else {
-          ttAllLegsOk = false;
-        }
-      }
-
-      totalDist += d;
-      totalSec += s;
-      totalStaticSec += stSec;
-      totalPessSec += psSec;
-      totalToll += tObj.toll;
-      if (!leg.avoidTolls) hasHighwayLeg = true;
-      if (runningDt) runningDt = new Date(runningDt.getTime() + s * 1000);
-
-      if (route.polyline?.encodedPolyline) {
-        allEncodedPolysForIncidents.push(route.polyline.encodedPolyline);
-      }
-
-      polylines.push({
-        poly: route.polyline.encodedPolyline,
-        color: leg.avoidTolls ? '#f36c21' : '#14233c',
-        intervals: route.travelAdvisory?.speedReadingIntervals || []
-      });
-      modeLabels.push(leg.avoidTolls ? '下道' : '高速');
-
-      const modeTag = leg.avoidTolls ? '下道' : '高速';
-      const legItems = leg.avoidTolls
-        ? []
-        : await resolveMissingFacilityNames(extractHighwayTimeline(route, tObj.toll));
-      mixLegDetailBlocks.push(`
-        <div class="hw-leg-block">
-          <div class="hw-leg-head">区間${i + 1} [${modeTag}]：${escapeHtml(formatDisplayOrigin(leg.from))} ➔ ${escapeHtml(formatDisplayOrigin(leg.to))}</div>
-          ${leg.avoidTolls
-            ? `<div class="hw-empty">一般道区間（${d.toFixed(1)}km / ${formatDuration(s)}）</div>`
-            : buildTimelineHtml(legItems)}
-        </div>
-      `);
-    }
-
-    if (allSuccess) {
-      currentMixLegs = legDefs;
-      latestMixDetailHtml = mixLegDetailBlocks.join('');
-      const totalGas = Math.round((totalDist / eff) * gas);
-      mixData = {
-        dist: totalDist,
-        sec: totalSec,
-        staticSec: totalStaticSec,
-        pessSec: isFuture ? totalPessSec : null,
-        tomtomSec: ttAllLegsOk ? totalTtSec : null,
-        gas: totalGas,
-        toll: totalToll,
-        sourceLabel: hasHighwayLeg ? '根拠: Google Routes API（ETC参照）' : '全区間 一般道優先（有料道路回避）',
-        total: totalGas + totalToll,
-        modeSummary: modeLabels.join('➔'),
-        polylines,
-        wpNames: validWps.map(w => w.name)
-      };
-    }
-  }
-
-  const [weatherData, ttHwRes, ttLoRes, incidents] = await Promise.all([
-    weatherPromise,
-    ttHwPromise,
-    ttLoPromise,
-    hasTomtom ? fetchTomtomIncidentsAlongPolylines(allEncodedPolysForIncidents) : Promise.resolve([]),
-    hwTimelinePromise
-  ]);
-
-  const hwTrafficInfo = buildTrafficBadgeHtml({
-    googleSec: hwSec,
-    staticSec: hwStaticSec,
-    pessimisticSec: hwPessSec,
-    tomtomSec: ttHwRes ? ttHwRes.sec : null,
-    isFuture
-  });
-
-  const loTrafficInfo = buildTrafficBadgeHtml({
-    googleSec: loSec,
-    staticSec: loStaticSec,
-    pessimisticSec: loPessSec,
-    tomtomSec: ttLoRes ? ttLoRes.sec : null,
-    isFuture
-  });
-
-  const hwTimes = calcStartEndTime(baseDt, timeMode, hwSec, hwTrafficInfo.maxRiskSec);
-  const loTimes = calcStartEndTime(baseDt, timeMode, loSec, loTrafficInfo.maxRiskSec);
-
-  const hwWeatherHtml = getArrivalWeatherBadgeHtml(weatherData, hwTimes.end);
-  const loWeatherHtml = getArrivalWeatherBadgeHtml(weatherData, loTimes.end);
-
-  const hwRoiHtml = buildRoiRowsHtml(hwTotal, hwSec, loTotal, loSec, false);
-  const loRoiHtml = buildRoiRowsHtml(loTotal, loSec, loTotal, loSec, true);
-
-  const activeSources = ['Google Routes'];
-  if (ttHwRes || ttLoRes) activeSources.push('TomTom Routing');
-  if (hasTomtom) activeSources.push(`TomTom Traffic (${incidents.length}件検出)`);
-  summaryBar.style.display = 'flex';
-  summaryBar.innerHTML = `
-    <span>📡 参照ソース: <b>${activeSources.join(' ＋ ')}</b></span>
-    ${!hasTomtom ? '<span class="summary-tip" onclick="toggleTomtomEditor()">＋TomTom追加で精度UP</span>' : ''}
-  `;
-
-  renderIncidentsPanel(incidents, hasTomtom);
-
-  if (!mixData) {
-    const timeDiffMin = Math.round((loSec - hwSec) / 60);
-    const costDiff = hwTotal - loTotal;
-
-    diffBanner.innerHTML = timeDiffMin > 0
-      ? `高速利用で ${formatShortDurationFromMin(timeDiffMin)}短縮（コスト差 ＋${costDiff.toLocaleString()}円）`
-      : `一般道でも所要時間はほぼ同等（${Math.abs(costDiff).toLocaleString()}円コスト削減）`;
-
-    compareGrid.className = 'compare-grid grid-2';
-    compareGrid.innerHTML = `
-      <div class="card highway">
-        <div class="card-title"><span>全高速優先</span></div>
-        <div class="time-schedule">${hwTimes.text}</div>
-        ${hwTrafficInfo.html}
-        ${hwWeatherHtml}
-        <div class="metric-row"><span>距離</span><b>${hwDist.toFixed(1)} km</b></div>
-        <div class="metric-row"><span>所要時間</span><b>${formatDuration(hwSec)}</b></div>
-        <div class="metric-row"><span>燃料費</span><b>約${hwGas.toLocaleString()}円</b></div>
-        <div class="metric-row"><span>高速料金</span><b>${hwToll.toLocaleString()}円</b></div>
-        ${hwRoiHtml}
-        <div class="sub-info">${hwTollObj.sourceLabel}</div>
-        <div class="price-big">計 ${hwTotal.toLocaleString()}円</div>
-      </div>
-      <div class="card local">
-        <div class="card-title"><span>一般道（下道）</span></div>
-        <div class="time-schedule">${loTimes.text}</div>
-        ${loTrafficInfo.html}
-        ${loWeatherHtml}
-        <div class="metric-row"><span>距離</span><b>${loDist.toFixed(1)} km</b></div>
-        <div class="metric-row"><span>所要時間</span><b>${formatDuration(loSec)}</b></div>
-        <div class="metric-row"><span>燃料費</span><b>約${loGas.toLocaleString()}円</b></div>
-        <div class="metric-row"><span>高速料金</span><b>0円</b></div>
-        ${loRoiHtml}
-        <div class="sub-info">一般道優先（有料道路回避）</div>
-        <div class="price-big">計 ${loTotal.toLocaleString()}円</div>
-      </div>
-    `;
-
-    drawMap([
-      {
-        poly: hwRoute.polyline.encodedPolyline,
-        color: '#14233c',
-        intervals: hwRoute.travelAdvisory?.speedReadingIntervals || []
-      },
-      {
-        poly: localRoute.polyline.encodedPolyline,
-        color: '#1e7e48',
-        intervals: localRoute.travelAdvisory?.speedReadingIntervals || []
-      }
-    ], incidents);
-
-    navButtons.innerHTML = `
-      <button class="btn-map" onclick="openGoogleMapsNormal(false)">Googleマップ（高速優先）でナビ開始</button>
-      <button class="btn-map" style="background:var(--green);" onclick="openGoogleMapsNormal(true)">Googleマップ（一般道優先）でナビ開始</button>
-    `;
-
-    hwDetailWrap.style.display = 'block';
-    document.getElementById('hwDetailBody').style.display = 'block';
-    document.getElementById('hwDetailToggleText').innerText = '▲ 閉じる';
-    switchHwDetailTab('hw');
-
-  } else {
-    const wpSummary = mixData.wpNames.map(n => escapeHtml(n)).join(' ➔ ');
-    const mixTrafficInfo = buildTrafficBadgeHtml({
-      googleSec: mixData.sec,
-      staticSec: mixData.staticSec,
-      pessimisticSec: mixData.pessSec,
-      tomtomSec: mixData.tomtomSec,
-      isFuture
-    });
-    const mixTimes = calcStartEndTime(baseDt, timeMode, mixData.sec, mixTrafficInfo.maxRiskSec);
-    const mixWeatherHtml = getArrivalWeatherBadgeHtml(weatherData, mixTimes.end);
-    const mixRoiHtml = buildRoiRowsHtml(mixData.total, mixData.sec, loTotal, loSec, false);
-
-    diffBanner.innerHTML = `3ルート戦略比較（経由地${mixData.wpNames.length}ヶ所: ${wpSummary}）`;
-    compareGrid.className = 'compare-grid grid-3';
-    compareGrid.innerHTML = `
-      <div class="card highway">
-        <div class="card-title"><span>全高速</span></div>
-        <div class="time-schedule">${hwTimes.text}</div>
-        ${hwTrafficInfo.html}
-        ${hwWeatherHtml}
-        <div class="metric-row"><span>距離</span><b>${hwDist.toFixed(1)} km</b></div>
-        <div class="metric-row"><span>時間</span><b>${formatDuration(hwSec)}</b></div>
-        <div class="metric-row"><span>燃料費</span><b>約${hwGas.toLocaleString()}円</b></div>
-        <div class="metric-row"><span>高速代</span><b>${hwToll.toLocaleString()}円</b></div>
-        ${hwRoiHtml}
-        <div class="sub-info">${hwTollObj.sourceLabel}</div>
-        <div class="price-big">計 ${hwTotal.toLocaleString()}円</div>
-      </div>
-      <div class="card mix">
-        <div class="card-title"><span style="color:var(--orange-dark);">ミックス (${mixData.modeSummary})</span></div>
-        <div class="time-schedule">${mixTimes.text}</div>
-        ${mixTrafficInfo.html}
-        ${mixWeatherHtml}
-        <div class="metric-row"><span>距離</span><b>${mixData.dist.toFixed(1)} km</b></div>
-        <div class="metric-row"><span>時間</span><b>${formatDuration(mixData.sec)}</b></div>
-        <div class="metric-row"><span>燃料費</span><b>約${mixData.gas.toLocaleString()}円</b></div>
-        <div class="metric-row"><span>高速代</span><b>${mixData.toll.toLocaleString()}円</b></div>
-        ${mixRoiHtml}
-        <div class="sub-info" style="color:var(--orange-dark);">${mixData.sourceLabel}</div>
-        <div class="price-big">計 ${mixData.total.toLocaleString()}円</div>
-      </div>
-      <div class="card local">
-        <div class="card-title"><span style="color:var(--green);">全下道</span></div>
-        <div class="time-schedule">${loTimes.text}</div>
-        ${loTrafficInfo.html}
-        ${loWeatherHtml}
-        <div class="metric-row"><span>距離</span><b>${loDist.toFixed(1)} km</b></div>
-        <div class="metric-row"><span>時間</span><b>${formatDuration(loSec)}</b></div>
-        <div class="metric-row"><span>燃料費</span><b>約${loGas.toLocaleString()}円</b></div>
-        <div class="metric-row"><span>高速代</span><b>0円</b></div>
-        ${loRoiHtml}
-        <div class="sub-info">一般道優先（有料道路回避）</div>
-        <div class="price-big">計 ${loTotal.toLocaleString()}円</div>
-      </div>
-    `;
-
-    drawMap([
-      ...mixData.polylines,
-      {
-        poly: localRoute.polyline.encodedPolyline,
-        color: '#1e7e48',
-        intervals: localRoute.travelAdvisory?.speedReadingIntervals || []
-      }
-    ], incidents);
-
-    const legButtonsHtml = currentMixLegs.map((leg, idx) => {
-      const fromLabel = escapeHtml(formatDisplayOrigin(leg.from));
-      const toLabel = escapeHtml(formatDisplayOrigin(leg.to));
-      const modeTag = leg.avoidTolls ? '下道' : '高速';
-      const bg = (idx % 2 === 0) ? 'var(--orange)' : 'var(--orange-dark)';
-      return `<button class="btn-map" style="background:${bg};" onclick="openGoogleMapsLeg(${idx})">区間${idx + 1} [${modeTag}] を開始（${fromLabel} ➔ ${toLabel}）</button>`;
-    }).join('');
-
-    navButtons.innerHTML = `
-      <div class="nav-group-label">▼ ミックスルート 区間別ナビ開始（${currentMixLegs.length}区間）</div>
-      ${legButtonsHtml}
-      <button class="btn-map" style="background:var(--navy-light);" onclick="openGoogleMapsAllWaypoints()">全経由地まとめてGoogleマップで開く</button>
-      <div class="nav-group-label">▼ 通常ルート 一括ナビ開始</div>
-      <button class="btn-map" onclick="openGoogleMapsNormal(false)">全高速優先でナビ開始</button>
-      <button class="btn-map" style="background:var(--green);" onclick="openGoogleMapsNormal(true)">全下道優先でナビ開始</button>
-    `;
-
-    hwDetailWrap.style.display = 'block';
-    document.getElementById('hwDetailBody').style.display = 'block';
-    document.getElementById('hwDetailToggleText').innerText = '▲ 閉じる';
-    switchHwDetailTab('mix');
-  }
-
-  navButtons.style.display = 'block';
-}
-
-// ===== 地図・渋滞色分けポリライン・インシデントピン描画 =====
-function toggleTrafficLayer() {
-  if (!currentMapInstance || !currentTrafficLayer) return;
-  isTrafficLayerOn = !isTrafficLayerOn;
-  currentTrafficLayer.setMap(isTrafficLayerOn ? currentMapInstance : null);
-  const btn = document.getElementById('btnTrafficLayer');
-  if (btn) {
-    btn.classList.toggle('active', isTrafficLayerOn);
-    btn.innerText = isTrafficLayerOn ? '🚦 リアルタイム渋滞線 ON' : '🚦 リアルタイム渋滞線 OFF';
-  }
-}
-
-function drawPolylineWithTraffic(map, path, baseColor, intervals) {
-  new google.maps.Polyline({
-    path: path,
-    geodesic: true,
-    strokeColor: baseColor,
-    strokeOpacity: 0.85,
-    strokeWeight: 5,
-    zIndex: 1,
-    map: map
-  });
-
-  if (!Array.isArray(intervals) || intervals.length === 0) return;
-
-  intervals.forEach(iv => {
-    const speed = iv.speed;
-    if (speed !== 'SLOW' && speed !== 'TRAFFIC_JAM') return;
-    const startIdx = iv.startPolylinePointIndex || 0;
-    const endIdx = Math.min(path.length - 1, iv.endPolylinePointIndex || 0);
-    if (endIdx <= startIdx) return;
-
-    const segPath = path.slice(startIdx, endIdx + 1);
-    const segColor = (speed === 'TRAFFIC_JAM') ? '#dc2626' : '#f59e0b';
-
-    new google.maps.Polyline({
-      path: segPath,
-      geodesic: true,
-      strokeColor: segColor,
-      strokeOpacity: 0.98,
-      strokeWeight: 6,
-      zIndex: speed === 'TRAFFIC_JAM' ? 3 : 2,
-      map: map
-    });
-  });
-}
-
-function drawMap(polylines, incidents = []) {
-  const mapWrap = document.getElementById('mapWrap');
-  const mapDiv = document.getElementById('map');
-  mapWrap.style.display = 'block';
-  mapDiv.style.display = 'block';
-
-  if (typeof google === 'undefined' || !google.maps) {
-    mapDiv.innerHTML = '<div style="padding:20px; text-align:center; font-size:12px; color:#64748b;">地図の読み込み中またはAPI制限中です</div>';
-    return;
-  }
-
-  const decodedList = polylines
-    .filter(item => item.poly)
-    .map(item => ({
-      path: google.maps.geometry.encoding.decodePath(item.poly),
-      color: item.color,
-      intervals: item.intervals || []
-    }))
-    .filter(item => item.path.length > 0);
-
-  if (decodedList.length === 0) return;
-
-  const map = new google.maps.Map(mapDiv, {
-    zoom: 11,
-    center: decodedList[0].path[0]
-  });
-  currentMapInstance = map;
-
-  const trafficLayer = new google.maps.TrafficLayer();
-  if (isTrafficLayerOn) {
-    trafficLayer.setMap(map);
-  }
-  currentTrafficLayer = trafficLayer;
-
-  const bounds = new google.maps.LatLngBounds();
-
-  decodedList.forEach(item => {
-    drawPolylineWithTraffic(map, item.path, item.color, item.intervals);
-    item.path.forEach(pt => bounds.extend(pt));
-  });
-
-  const infoWindow = new google.maps.InfoWindow();
-  incidents.forEach(inc => {
-    const marker = new google.maps.Marker({
-      position: { lat: inc.lat, lng: inc.lng },
-      map: map,
-      title: `${inc.label}: ${inc.desc}`,
-      label: {
-        text: inc.emoji,
-        fontSize: '14px'
-      }
-    });
-    marker.addListener('click', () => {
-      const title = [inc.road, inc.from].filter(Boolean).join(' ');
-      infoWindow.setContent(`
-        <div style="font-size:12px; line-height:1.4; max-width:220px;">
-          <strong style="color:#dc2626;">${escapeHtml(inc.label)}</strong> ${title ? `(${escapeHtml(title)})` : ''}<br>
-          <span>${escapeHtml(inc.desc)}</span>
-        </div>
-      `);
-      infoWindow.open(map, marker);
-    });
-  });
-
-  map.fitBounds(bounds);
-}
-
-// ===== 外部ナビ遷移 =====
-function openGoogleMapsNormal(avoidTolls) {
-  const origParam = formatForGoogleMapsUrl(currentOrigin);
-  const destParam = formatForGoogleMapsUrl(currentDest);
-  let url = `https://www.google.com/maps/dir/?api=1&origin=${encodeURIComponent(origParam)}&destination=${encodeURIComponent(destParam)}&travelmode=driving`;
-  if (avoidTolls) url += `&avoid=tolls`;
-  window.open(url, '_blank');
-}
-
-function openGoogleMapsLeg(legIndex) {
-  const leg = currentMixLegs[legIndex];
-  if (!leg) return;
-  const origin = formatForGoogleMapsUrl(leg.from);
-  const destination = formatForGoogleMapsUrl(leg.to);
-  let url = `https://www.google.com/maps/dir/?api=1&origin=${encodeURIComponent(origin)}&destination=${encodeURIComponent(destination)}&travelmode=driving`;
-  if (leg.avoidTolls) url += `&avoid=tolls`;
-  window.open(url, '_blank');
-}
-
-function openGoogleMapsAllWaypoints() {
-  const origParam = formatForGoogleMapsUrl(currentOrigin);
-  const destParam = formatForGoogleMapsUrl(currentDest);
-  const wpParams = waypoints
-    .map(w => w.name.trim())
-    .filter(n => n !== "")
-    .map(n => formatForGoogleMapsUrl(n));
-  let url = `https://www.google.com/maps/dir/?api=1&origin=${encodeURIComponent(origParam)}&destination=${encodeURIComponent(destParam)}&travelmode=driving`;
-  if (wpParams.length > 0) {
-    url += `&waypoints=${encodeURIComponent(wpParams.join('|'))}`;
-  }
-  window.open(url, '_blank');
-}
-
-// ===== 起動時初期化 =====
-(function initApp() {
-  const savedActive = localStorage.getItem(ACTIVE_PROFILE_KEY);
-  if (savedActive) activeProfileName = savedActive;
-  loadActiveProfile();
-
-  const savedTtKey = getTomtomApiKey();
-  const ttInput = document.getElementById('tomtomApiKeyInput');
-  if (ttInput && savedTtKey) ttInput.value = savedTtKey;
-  updateTomtomButtonStatus();
-
-  renderWaypoints();
+// 初期化実行
+window.addEventListener("DOMContentLoaded", () => {
+  loadSettings();
   setNowDateTime();
-})();
+});
