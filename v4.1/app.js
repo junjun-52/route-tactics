@@ -13,7 +13,7 @@
   if (touchEl) touchEl.href = iconUrl;
 
   const manifest = {
-    name: "ROUTE TACTICS V4.16",
+    name: "ROUTE TACTICS V4.17",
     short_name: "ROUTE TACTICS",
     start_url: "./",
     display: "standalone",
@@ -43,17 +43,13 @@ const DEFAULT_SETTINGS = {
 };
 
 let appSettings = { ...DEFAULT_SETTINGS };
-// waypoints[i]: 経由地(i+1)の情報 { location: string, stayMin: number }
 let waypoints = [];
-// legModes[i]: 区間(i+1)の走行モード 'hwy' | 'local' (区間数 = waypoints.length + 1)
 let legModes = ["hwy"];
 
-// 計算結果保持
 let lastResult = null;
 let currentDetailTab = "mix";
 let currentMapMode = "mix";
 
-// Google Maps インスタンス
 let gMap = null;
 let trafficLayer = null;
 let isTrafficOn = true;
@@ -92,7 +88,6 @@ function loadSettings() {
   document.getElementById("googleApiKey").value = appSettings.googleApiKey || "";
   document.getElementById("tomtomApiKey").value = appSettings.tomtomApiKey || "";
 
-  // 登録地5ヶ所描画
   const placesWrap = document.getElementById("savedPlacesInputs");
   placesWrap.innerHTML = "";
   for (let i = 0; i < 5; i++) {
@@ -104,7 +99,6 @@ function loadSettings() {
       </div>`;
   }
 
-  // よく使うIC 5ヶ所描画
   const icsWrap = document.getElementById("savedIcsInputs");
   icsWrap.innerHTML = "";
   for (let i = 0; i < 5; i++) {
@@ -177,7 +171,7 @@ function onDateChanged() {
   if (!dateStr) return;
   const [y, m, d] = dateStr.split("-").map(Number);
   const dt = new Date(y, m - 1, d);
-  const dow = dt.getDay(); // 0:日, 6:土
+  const dow = dt.getDay();
   let isHoliday = false;
   let holidayName = "";
 
@@ -203,7 +197,6 @@ function onDateChanged() {
     chkHol.checked = false;
   }
 
-  // 繁忙期（GW: 4/29-5/5, お盆: 8/10-8/16, 年末年始: 12/28-1/4）判定
   const isPeak =
     (m === 4 && d >= 29) ||
     (m === 5 && d <= 5) ||
@@ -478,7 +471,6 @@ async function callRoutesApi(origin, destination, isHighway, apiKey) {
   const startLatLng = leg.startLocation && leg.startLocation.latLng ? leg.startLocation.latLng : null;
   const endLatLng = leg.endLocation && leg.endLocation.latLng ? leg.endLocation.latLng : null;
 
-  // Google公式ETC料金取得試行
   let googleToll = 0;
   if (
     route.travelAdvisory &&
@@ -516,9 +508,6 @@ function buildWaypointPayload(text) {
   return { address: text };
 }
 
-/**
- * NEXCO普通車距離制料金＋区間走行時刻連動ETC割引算出
- */
 function calculateLegToll(legData, isHighway, depDateObj, arrDateObj, opts) {
   if (!isHighway) {
     return { normalToll: 0, finalToll: 0, discountLabel: "" };
@@ -527,13 +516,11 @@ function calculateLegToll(legData, isHighway, depDateObj, arrDateObj, opts) {
   const km = legData.distanceKm;
   let baseNormal = legData.googleToll;
 
-  // NEXCO普通車距離制補完（ターミナルチャージ150円 + 24.6円/km × 1.10消費税、10円単位丸め）
   if (opts.useNexcoFallback && (baseNormal <= 0 || baseNormal < km * 12)) {
     const raw = (150 + km * 24.6) * 1.1;
     baseNormal = Math.max(300, Math.round(raw / 10) * 10);
   }
 
-  // 都市高速相当分（名古屋高速・首都高等）の割引対象外比率考慮
   let discountableRatio = 1.0;
   if (opts.excludeUrban) {
     if (km < 25) {
@@ -545,7 +532,6 @@ function calculateLegToll(legData, isHighway, depDateObj, arrDateObj, opts) {
     }
   }
 
-  // 深夜割引判定（走行時間帯が 0:00〜4:00 にかかるか）
   let isMidnight = false;
   if (opts.useMidnight) {
     isMidnight = checkMidnightOverlap(depDateObj, arrDateObj);
@@ -612,7 +598,6 @@ function buildScheduleForStrategy(points, rawLegs, modes, stayMins, baseDateObj,
     const dep = new Date(cursorMs);
     const arr = new Date(cursorMs + leg.durationMin * 60 * 1000);
 
-    // 最終区間（i === n - 1）の到着地は「目的地」なので滞在時間は 0
     const isLastLeg = i === n - 1;
     const stay = !isLastLeg && i < stayMins.length ? Math.max(0, Number(stayMins[i]) || 0) : 0;
     const nextDep = new Date(arr.getTime() + stay * 60 * 1000);
@@ -901,8 +886,13 @@ function decodeWmoWeather(code) {
 }
 
 /* ==========================================================================
-   9. 3ルート戦略比較カード描画
+   9. 3ルート戦略比較カード描画（下道比 ＋ 全高速比 / ミックス比 対応）
    ========================================================================== */
+function formatSignedDiff(val, unit) {
+  if (val === 0) return `±0${unit}`;
+  return `${val > 0 ? "+" : "-"}${Math.abs(val).toLocaleString()}${unit}`;
+}
+
 function renderStrategyComparison(res) {
   const wpCount = res.stayMins.length;
   const legCount = res.mix.legs.length;
@@ -912,6 +902,9 @@ function renderStrategyComparison(res) {
     `3ルート戦略比較（経由地${wpCount}ヶ所 / 全${legCount}区間 / 滞在計${formatDuration(totalStay)}）`;
 
   const localBase = res.local;
+  const hwyBase = res.hwy;
+  const mixBase = res.mix;
+
   const candidates = [
     { key: "hwy", title: "全高速", data: res.hwy },
     {
@@ -957,10 +950,33 @@ function renderStrategyComparison(res) {
           ? "ETC割引 (-30%反映)"
           : "ETC通常料金";
 
-      const diffText =
+      const localDiffText =
         c.key === "local"
           ? "基準ルート"
           : `${c.savedMin >= 0 ? "-" + c.savedMin : "+" + Math.abs(c.savedMin)}分 (${c.extraCost >= 0 ? "+" : ""}${c.extraCost.toLocaleString()}円)`;
+
+      // 全高速 ⇔ ミックス の相互比較行
+      let crossCompareRow = "";
+      if (c.key === "mix") {
+        const diffMinVsHwy = mixBase.totalMoveMin - hwyBase.totalMoveMin;
+        const diffEtcVsHwy = mixBase.totalFinalToll - hwyBase.totalFinalToll;
+        const diffTotalVsHwy = mixBase.totalCost - hwyBase.totalCost;
+        const etcColor = diffEtcVsHwy <= 0 ? "var(--success)" : "var(--danger)";
+        crossCompareRow = `
+          <tr>
+            <td>全高速比</td>
+            <td style="color:${etcColor};">${formatSignedDiff(diffMinVsHwy, "分")} / ETC ${formatSignedDiff(diffEtcVsHwy, "円")}（総額 ${formatSignedDiff(diffTotalVsHwy, "円")}）</td>
+          </tr>`;
+      } else if (c.key === "hwy") {
+        const diffMinVsMix = hwyBase.totalMoveMin - mixBase.totalMoveMin;
+        const diffEtcVsMix = hwyBase.totalFinalToll - mixBase.totalFinalToll;
+        const diffTotalVsMix = hwyBase.totalCost - mixBase.totalCost;
+        crossCompareRow = `
+          <tr>
+            <td>ミックス比</td>
+            <td>${formatSignedDiff(diffMinVsMix, "分")} / ETC ${formatSignedDiff(diffEtcVsMix, "円")}（総額 ${formatSignedDiff(diffTotalVsMix, "円")}）</td>
+          </tr>`;
+      }
 
       const cospaText =
         c.key === "local"
@@ -987,7 +1003,8 @@ function renderStrategyComparison(res) {
               <tr><td>所要時間</td><td>走行${formatDuration(d.totalMoveMin)}＋滞在${formatDuration(d.totalStayMin)}</td></tr>
               <tr><td>燃料費</td><td>約${d.fuelCost.toLocaleString()}円</td></tr>
               <tr><td>高速代</td><td>${d.totalFinalToll.toLocaleString()}円</td></tr>
-              <tr><td>下道比</td><td>${diffText}</td></tr>
+              <tr><td>下道比</td><td>${localDiffText}</td></tr>
+              ${crossCompareRow}
               <tr><td>時間コスパ</td><td>${cospaText}</td></tr>
             </table>
           </div>
@@ -1023,9 +1040,13 @@ function renderDetailSection(res, tab) {
   const target = tab === "mix" ? mix : hwy;
   const labelName = tab === "mix" ? "ミックスルート" : "全高速ルート";
 
+  const etcDiff = mix.totalFinalToll - hwy.totalFinalToll;
+  const timeDiff = mix.totalMoveMin - hwy.totalMoveMin;
+  const diffBadgeHtml = `<span class="etc-disc">（全高速比：時間 ${formatSignedDiff(timeDiff, "分")} / ETC ${formatSignedDiff(etcDiff, "円")}）</span>`;
+
   document.getElementById("tollSummaryBox").innerHTML = `
-    <div>【全高速ルート】 通常ETC: ${hwy.totalNormalToll.toLocaleString()}円 ➔ <span class="etc-disc">適用後: ${hwy.totalFinalToll.toLocaleString()}円</span></div>
-    <div>【ミックスルート（全${mix.legs.length}区間合計 / 滞在計 ${formatDuration(mix.totalStayMin)}）】 通常ETC: ${mix.totalNormalToll.toLocaleString()}円 ➔ <span class="etc-disc">適用後: ${mix.totalFinalToll.toLocaleString()}円</span></div>
+    <div>【全高速ルート】 走行${formatDuration(hwy.totalMoveMin)} / 通常ETC: ${hwy.totalNormalToll.toLocaleString()}円 ➔ <span class="etc-disc">適用後: ${hwy.totalFinalToll.toLocaleString()}円</span></div>
+    <div>【ミックスルート（全${mix.legs.length}区間 / 走行${formatDuration(mix.totalMoveMin)}＋滞在${formatDuration(mix.totalStayMin)}）】 通常ETC: ${mix.totalNormalToll.toLocaleString()}円 ➔ <span class="etc-disc">適用後: ${mix.totalFinalToll.toLocaleString()}円</span> ${diffBadgeHtml}</div>
   `;
 
   document.getElementById("legDetailTitle").textContent =
