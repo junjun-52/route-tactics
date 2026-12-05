@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
-  <title>ROUTE TACTICS V4.12 | ルート・タクティクス</title>
+  <title>ROUTE TACTICS V4.13 | ルート・タクティクス</title>
 
   <meta name="apple-mobile-web-app-capable" content="yes" />
   <meta name="mobile-web-app-capable" content="yes" />
@@ -192,12 +192,18 @@
 
     .detail-box {
       background: #f8fafc; border: 1px solid var(--border); border-radius: 8px;
-      padding: 12px; margin-top: 12px; font-size: 13px; line-height: 1.9;
+      padding: 12px; margin-top: 8px; font-size: 13px; line-height: 1.95;
     }
     .leg-time-pill {
       display: inline-block; background: #e0f2fe; color: #0369a1;
       font-weight: 800; font-size: 12px; padding: 1px 7px; border-radius: 5px;
       margin-right: 4px;
+    }
+    .leg-etc-disc {
+      color: var(--green); font-weight: 800;
+    }
+    .leg-etc-orig {
+      color: var(--muted); font-size: 11px; text-decoration: line-through; margin-left: 3px;
     }
     .stay-pill {
       display: inline-block; background: #ffedd5; color: #c2410c;
@@ -220,9 +226,9 @@
         <div class="brand-title">
           <div class="brand-bar"></div>
           ROUTE TACTICS
-          <span class="ver-pill">V4.12 PWA</span>
+          <span class="ver-pill">V4.13 PWA</span>
         </div>
-        <div class="brand-sub">ルート・タクティクス｜WAYPOINT STAY-TIME, LEG TIMETABLE, POLYLINE &amp; NEXCO TOLL</div>
+        <div class="brand-sub">ルート・タクティクス｜SCHEDULE-SYNCED LEG ETC DISCOUNT, STAY-TIME &amp; POLYLINE</div>
       </div>
       <div class="user-area">
         <span class="user-badge" id="user-display">👤 JUN</span>
@@ -370,6 +376,13 @@
         </div>
         <div class="etc-row" style="border-top: 1px solid #e2e8f0; margin-top: 6px; padding-top: 6px;">
           <div>
+            <label for="etc-midnight-chk">ETC深夜割引（0:00〜4:00走行区間 -30%）を自動判定する</label>
+            <small>平日でも該当時間帯に走行する区間へ自動的に深夜割引を反映</small>
+          </div>
+          <input type="checkbox" id="etc-midnight-chk" checked onchange="recalcIfReady()" />
+        </div>
+        <div class="etc-row" style="border-top: 1px solid #e2e8f0; margin-top: 6px; padding-top: 6px;">
+          <div>
             <label for="etc-urban-chk">都市高速（名古屋高速・首都高等）の割引対象外を考慮</label>
             <small>都市高速相当分を除外し、NEXCO地方部区間のみに30%割引を適用</small>
           </div>
@@ -387,7 +400,7 @@
       <div id="season-alert" class="alert-box"></div>
 
       <div class="note-bar">
-        距離・時間・ポリライン描画: Google Routes API v2｜ETC料金: NEXCO普通車距離単価＋休日割引補正｜経由地滞在時間連動
+        距離・時間・ポリライン描画: Google Routes API v2｜ETC料金: NEXCO普通車距離単価＋区間走行時刻別の休日/深夜割引連動
       </div>
     </div>
 
@@ -481,7 +494,11 @@
       <!-- 有料区間詳細・ナビ開始 -->
       <div class="card" style="margin-top: 14px;">
         <div class="sec-header">
-          <div class="sec-title">🛣️ 区間別タイムスケジュール（滞在時間反映）・料金内訳 ＆ ナビ連携</div>
+          <div class="sec-title">🛣️ 区間別タイムスケジュール・ETC割引内訳 ＆ ナビ連携</div>
+          <div class="chip-row" style="margin:0;">
+            <button type="button" class="btn-chip active" id="detail-tab-mix" onclick="switchDetailMode('mix')">ミックス内訳</button>
+            <button type="button" class="btn-chip" id="detail-tab-hw" onclick="switchDetailMode('hw')">全高速内訳</button>
+          </div>
         </div>
         <div id="toll-detail-text" class="detail-box"></div>
 
@@ -526,7 +543,6 @@
   })();
 
   const MAX_WAYPOINTS = 5;
-  // stayMin: その経由地での滞在予定時間（分）
   let waypointsState = [
     { place: '土岐IC', stayMin: 0, nextLegMode: 'local' }
   ];
@@ -538,6 +554,7 @@
   let activeMarkers = [];
   let isTrafficOn = true;
   let currentMapRouteType = 'mix';
+  let currentDetailMode = 'mix';
   let loadedMapApiKey = '';
 
   window.addEventListener('DOMContentLoaded', () => {
@@ -649,7 +666,6 @@
           </div>
           <input type="text" id="wp-place-${idx}" value="${escapeHtml(wp.place)}" placeholder="例：土岐IC / 恵那IC / 道の駅" oninput="waypointsState[${idx}].place = this.value" />
 
-          <!-- 滞在予定時間入力（ワンタップ＋数値入力） -->
           <div class="stay-box">
             <div style="display:flex; align-items:center; justify-content:space-between; flex-wrap:wrap; gap:6px;">
               <label style="margin:0; color:#9a3412;">⏱ 経由地${num} での滞在予定時間（分）</label>
@@ -701,7 +717,6 @@
     updateCachedStayTimesAndRecalc();
   }
 
-  // 計算済みルートがある場合、滞在時間変更時に即座に時刻再計算を反映
   function updateCachedStayTimesAndRecalc() {
     if (!cachedRoutes) return;
     syncWaypointsFromDom();
@@ -869,14 +884,14 @@
       gmaps: document.getElementById('gmaps-key').value,
       tomtom: document.getElementById('tomtom-key').value
     };
-    localStorage.setItem('route_tactics_v412', JSON.stringify(obj));
+    localStorage.setItem('route_tactics_v413', JSON.stringify(obj));
     renderPlaceChips();
     renderWaypointsUI();
     if (!silent) alert('設定（燃費・登録地・よく使うIC・APIキー）を端末に保存しました。');
   }
 
   function loadAllSettings() {
-    const raw = localStorage.getItem('route_tactics_v412') || localStorage.getItem('route_tactics_v411') || localStorage.getItem('route_tactics_v410');
+    const raw = localStorage.getItem('route_tactics_v413') || localStorage.getItem('route_tactics_v412') || localStorage.getItem('route_tactics_v411');
     if (!raw) return;
     try {
       const obj = JSON.parse(raw);
@@ -1042,7 +1057,7 @@
           fullLocal: buildAggregate(localResList, () => false)
         };
 
-        statusBadge.textContent = 'Google Routes API ＋ NEXCO料金 ＋ 滞在時間反映 完了';
+        statusBadge.textContent = 'Google Routes API ＋ NEXCO料金 ＋ 区間別割引反映 完了';
         statusBadge.className = 'badge badge-green';
       } catch (e) {
         alert('Routes APIエラー: ' + e.message + '\nシミュレーション値で表示します。');
@@ -1249,6 +1264,13 @@
     }
   }
 
+  function switchDetailMode(mode) {
+    currentDetailMode = mode;
+    document.getElementById('detail-tab-mix').classList.toggle('active', mode === 'mix');
+    document.getElementById('detail-tab-hw').classList.toggle('active', mode === 'hw');
+    recalcIfReady();
+  }
+
   function toggleTrafficLayer() {
     isTrafficOn = !isTrafficOn;
     const btn = document.getElementById('traffic-toggle-btn');
@@ -1316,31 +1338,32 @@
     }
   }
 
-  function calcFinalEtc(rawToll) {
-    if (!rawToll || rawToll <= 0) return 0;
-    const applyHoliday = document.getElementById('etc-holiday-chk').checked;
-    const excludeUrban = document.getElementById('etc-urban-chk').checked;
-    if (!applyHoliday) return rawToll;
-
-    if (excludeUrban && rawToll > 1200) {
-      const urbanBase = 750;
-      const nexcoPart = rawToll - urbanBase;
-      return Math.round((urbanBase + nexcoPart * 0.7) / 10) * 10;
-    }
-    return Math.round((rawToll * 0.7) / 10) * 10;
-  }
-
   function formatClockMin(totalMin) {
     const w = ((totalMin % 1440) + 1440) % 1440;
     return `${String(Math.floor(w / 60)).padStart(2, '0')}:${String(w % 60).padStart(2, '0')}`;
   }
 
-  // 各区間の出発・到着時刻および次の区間への出発時刻（滞在時間加算後）を計算
-  function computeLegSchedules(legs) {
+  // 指定区間の走行時間帯（startMin〜endMin）が深夜割引(0:00〜4:00)と重なるか判定
+  function overlapsMidnightWindow(startMin, endMin) {
+    for (let m = startMin; m < endMin; m += 5) {
+      const mod = ((m % 1440) + 1440) % 1440;
+      if (mod >= 0 && mod < 240) return true;
+    }
+    return false;
+  }
+
+  // ==========================================
+  // スケジュール連動・区間別ETC割引計算エンジン
+  // ==========================================
+  function evaluateRouteWithLegDiscounts(legs, useNexcoFormula) {
     const mode = document.getElementById('time-mode').value;
     const t = document.getElementById('drive-time').value || '09:00';
     const [hh, mm] = t.split(':').map(Number);
     const anchorMin = hh * 60 + mm;
+
+    const applyHoliday = document.getElementById('etc-holiday-chk').checked;
+    const applyMidnight = document.getElementById('etc-midnight-chk').checked;
+    const excludeUrban = document.getElementById('etc-urban-chk').checked;
 
     const totalDriveMin = legs.reduce((sum, l) => sum + l.min, 0);
     const totalStayMin = legs.reduce((sum, l) => sum + (l.stayAfterMin || 0), 0);
@@ -1348,15 +1371,85 @@
 
     let cursorMin = mode === 'arrive' ? (anchorMin - grandTotalMin) : anchorMin;
 
-    return legs.map(leg => {
-      const startStr = formatClockMin(cursorMin);
+    // 1. 各区間のタイムスケジュールと割引対象判定を作成
+    const legItems = legs.map(leg => {
+      const startMin = cursorMin;
+      const startStr = formatClockMin(startMin);
       cursorMin += leg.min;
-      const arriveStr = formatClockMin(cursorMin);
+      const endMin = cursorMin;
+      const arriveStr = formatClockMin(endMin);
       const stayMin = leg.stayAfterMin || 0;
       cursorMin += stayMin;
       const departNextStr = formatClockMin(cursorMin);
-      return { startStr, arriveStr, stayMin, departNextStr };
+
+      const baseToll = leg.isHw ? (useNexcoFormula ? leg.nexcoToll : leg.resolvedApiToll) : 0;
+      const isMidnightHit = leg.isHw && applyMidnight && overlapsMidnightWindow(startMin, endMin);
+      const isDiscounted = leg.isHw && baseToll > 0 && (applyHoliday || isMidnightHit);
+      const discountLabel = !isDiscounted
+        ? ''
+        : (applyHoliday && isMidnightHit ? '休日/深夜割' : (applyHoliday ? '休日割引' : '深夜割引'));
+
+      return {
+        leg,
+        startStr,
+        arriveStr,
+        stayMin,
+        departNextStr,
+        baseToll,
+        isDiscounted,
+        discountLabel
+      };
     });
+
+    // 2. 割引対象区間の合計ベース料金から都市高速除外枠（1回走行あたり最大750円相当）を差し引き、
+    //    残りのNEXCO地方部対象額に -30% を適用して各割引区間へ比例配分（合計と内訳の10円単位完全一致）
+    const totalBaseToll = legItems.reduce((s, x) => s + x.baseToll, 0);
+    const discountedBaseSum = legItems.filter(x => x.isDiscounted).reduce((s, x) => s + x.baseToll, 0);
+
+    let totalFinalToll = totalBaseToll;
+    let totalDiscountSaved = 0;
+
+    if (discountedBaseSum > 0) {
+      const urbanExempt = (excludeUrban && discountedBaseSum > 1200) ? 750 : 0;
+      const nexcoEligible = Math.max(0, discountedBaseSum - urbanExempt);
+      const rawSaved = nexcoEligible * 0.3;
+      totalDiscountSaved = Math.round(rawSaved / 10) * 10;
+      totalFinalToll = totalBaseToll - totalDiscountSaved;
+    }
+
+    // 各区間へ割引額を配分（端数は最も料金が大きい割引区間で10円調整し合計を完全一致させる）
+    let allocatedSaved = 0;
+    let maxDiscIdx = -1;
+    let maxDiscBase = -1;
+
+    legItems.forEach((item, idx) => {
+      if (item.isDiscounted && discountedBaseSum > 0) {
+        const share = Math.round((totalDiscountSaved * (item.baseToll / discountedBaseSum)) / 10) * 10;
+        item.savedYen = share;
+        item.finalToll = Math.max(0, item.baseToll - share);
+        allocatedSaved += share;
+        if (item.baseToll > maxDiscBase) {
+          maxDiscBase = item.baseToll;
+          maxDiscIdx = idx;
+        }
+      } else {
+        item.savedYen = 0;
+        item.finalToll = item.baseToll;
+      }
+    });
+
+    if (maxDiscIdx !== -1 && allocatedSaved !== totalDiscountSaved) {
+      const diff = totalDiscountSaved - allocatedSaved;
+      legItems[maxDiscIdx].savedYen += diff;
+      legItems[maxDiscIdx].finalToll = Math.max(0, legItems[maxDiscIdx].baseToll - legItems[maxDiscIdx].savedYen);
+    }
+
+    return {
+      legItems,
+      totalBaseToll,
+      totalFinalToll,
+      hasAnyDiscount: totalDiscountSaved > 0
+    };
   }
 
   function recalcIfReady() {
@@ -1364,7 +1457,6 @@
     const fuelEff = Math.max(1, parseFloat(document.getElementById('fuel-eff').value) || 14);
     const gasPrice = Math.max(1, parseFloat(document.getElementById('gas-price').value) || 160);
     const splitNum = Math.max(1, parseInt(document.getElementById('split-num').value, 10) || 1);
-    const applyHoliday = document.getElementById('etc-holiday-chk').checked;
     const useNexcoFormula = document.getElementById('nexco-formula-chk').checked;
     const totalStayMin = cachedRoutes.totalStayMin || 0;
 
@@ -1372,21 +1464,24 @@
     const localTotal = Math.round((baseLocal.distKm / fuelEff) * gasPrice);
     const mixModeSummary = cachedRoutes.mix.legs.map(l => l.isHw ? '高速' : '下道').join('➔');
 
+    const hwEval = evaluateRouteWithLegDiscounts(cachedRoutes.fullHw.legs, useNexcoFormula);
+    const mixEval = evaluateRouteWithLegDiscounts(cachedRoutes.mix.legs, useNexcoFormula);
+    const localEval = evaluateRouteWithLegDiscounts(baseLocal.legs, useNexcoFormula);
+
     const list = [
-      { id: 'hw', name: '全高速', raw: cachedRoutes.fullHw, compare: true },
-      { id: 'mix', name: `ミックス (${mixModeSummary})`, raw: cachedRoutes.mix, compare: true },
-      { id: 'local', name: '全下道', raw: baseLocal, compare: false }
+      { id: 'hw', name: '全高速', raw: cachedRoutes.fullHw, evalData: hwEval, compare: true },
+      { id: 'mix', name: `ミックス (${mixModeSummary})`, raw: cachedRoutes.mix, evalData: mixEval, compare: true },
+      { id: 'local', name: '全下道', raw: baseLocal, evalData: localEval, compare: false }
     ];
 
     const items = list.map(item => {
       const fuelCost = Math.round((item.raw.distKm / fuelEff) * gasPrice);
-      const baseToll = useNexcoFormula ? item.raw.nexcoToll : item.raw.apiToll;
-      const etcCost = item.id === 'local' ? 0 : calcFinalEtc(baseToll);
+      const etcCost = item.id === 'local' ? 0 : item.evalData.totalFinalToll;
       const total = fuelCost + etcCost;
       const savedMin = Math.max(0, baseLocal.min - item.raw.min);
       const diffCost = total - localTotal;
       const cph = savedMin > 0 ? Math.round((diffCost / savedMin) * 60) : 0;
-      return { ...item, fuelCost, baseToll, etcCost, total, savedMin, diffCost, cph };
+      return { ...item, fuelCost, etcCost, total, savedMin, diffCost, cph };
     });
 
     const sortable = items.filter(x => x.compare && x.savedMin > 0).sort((a, b) => a.cph - b.cph);
@@ -1396,8 +1491,8 @@
       const isWin = x.id === winnerId;
       const etcTag = x.id === 'local'
         ? `<span class="badge badge-blue">一般道優先</span>`
-        : (applyHoliday
-          ? `<span class="badge badge-green">ETC休日割引 (-30%反映)</span>`
+        : (x.evalData.hasAnyDiscount
+          ? `<span class="badge badge-green">ETC割引 (-30%反映)</span>`
           : `<span class="badge badge-amber">通常ETC料金</span>`);
       const splitNote = splitNum > 1 ? `1人あたり 約${Math.round(x.total / splitNum).toLocaleString()}円（${splitNum}名）` : '燃料費 ＋ ETC料金';
       const timeDetailStr = totalStayMin > 0
@@ -1428,23 +1523,33 @@
       `;
     }).join('');
 
-    const hwItem = items.find(i => i.id === 'hw');
-    const mixItem = items.find(i => i.id === 'mix');
-    const legSchedules = computeLegSchedules(cachedRoutes.mix.legs);
+    // 区間別タイムスケジュール＆割引適用済みETC内訳の描画
+    const targetEval = currentDetailMode === 'hw' ? hwEval : mixEval;
+    const modeTitle = currentDetailMode === 'hw' ? '全高速ルート' : 'ミックスルート';
 
-    let detailHtml = `<strong>【全高速ルート】</strong> 通常ETC: ${hwItem.baseToll.toLocaleString()}円 ➔ <strong>適用後: ${hwItem.etcCost.toLocaleString()}円</strong><br>`;
-    detailHtml += `<strong>【ミックスルート（全${cachedRoutes.mix.legs.length}区間合計 / 滞在計 ${fmtMin(totalStayMin)}）】</strong> 通常ETC: ${mixItem.baseToll.toLocaleString()}円 ➔ <strong>適用後: ${mixItem.etcCost.toLocaleString()}円</strong>`;
+    let detailHtml = `<strong>【全高速ルート】</strong> 通常ETC: ${hwEval.totalBaseToll.toLocaleString()}円 ➔ <strong style="color:var(--green);">適用後: ${hwEval.totalFinalToll.toLocaleString()}円</strong><br>`;
+    detailHtml += `<strong>【ミックスルート（全${mixEval.legItems.length}区間合計 / 滞在計 ${fmtMin(totalStayMin)}）】</strong> 通常ETC: ${mixEval.totalBaseToll.toLocaleString()}円 ➔ <strong style="color:var(--green);">適用後: ${mixEval.totalFinalToll.toLocaleString()}円</strong>`;
     detailHtml += `<hr style="border:none; border-top:1px dashed #cbd5e1; margin:8px 0;">`;
+    detailHtml += `<div style="font-size:12px; font-weight:800; color:var(--navy); margin-bottom:4px;">▼ ${modeTitle} 区間別タイムテーブル＆適用ETC明細</div>`;
 
-    cachedRoutes.mix.legs.forEach((leg, i) => {
-      const legToll = useNexcoFormula ? leg.nexcoToll : leg.resolvedApiToll;
-      const sched = legSchedules[i];
-      const stayBadge = sched.stayMin > 0
-        ? `<span class="stay-pill">⏱ 滞在${sched.stayMin}分 ➔ ${sched.departNextStr}発</span>`
+    targetEval.legItems.forEach((item, i) => {
+      const leg = item.leg;
+      let etcDisplayHtml = '';
+      if (!leg.isHw) {
+        etcDisplayHtml = `ETC 0円`;
+      } else if (item.isDiscounted && item.finalToll < item.baseToll) {
+        etcDisplayHtml = `<span class="leg-etc-disc">${item.discountLabel}適用 ETC ${item.finalToll.toLocaleString()}円</span><span class="leg-etc-orig">(通常${item.baseToll.toLocaleString()}円)</span>`;
+      } else {
+        etcDisplayHtml = `通常ETC ${item.baseToll.toLocaleString()}円`;
+      }
+
+      const stayBadge = item.stayMin > 0
+        ? `<span class="stay-pill">⏱ 滞在${item.stayMin}分 ➔ ${item.departNextStr}発</span>`
         : '';
 
-      detailHtml += `・<span class="leg-time-pill">${sched.startStr}発 ➔ ${sched.arriveStr}着</span> <strong>区間${i + 1}（${leg.isHw ? '高速' : '下道'}）</strong>: ${escapeHtml(leg.fromRaw)} ➔ ${escapeHtml(leg.toRaw)} （${leg.distKm}km / 移動${fmtMin(leg.min)} / 通常ETC ${legToll.toLocaleString()}円）${stayBadge}<br>`;
+      detailHtml += `・<span class="leg-time-pill">${item.startStr}発 ➔ ${item.arriveStr}着</span> <strong>区間${i + 1}（${leg.isHw ? '高速' : '下道'}）</strong>: ${escapeHtml(leg.fromRaw)} ➔ ${escapeHtml(leg.toRaw)} （${leg.distKm}km / 移動${fmtMin(leg.min)} / ${etcDisplayHtml}）${stayBadge}<br>`;
     });
+
     document.getElementById('toll-detail-text').innerHTML = detailHtml;
   }
 
