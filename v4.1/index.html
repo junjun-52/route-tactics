@@ -3,9 +3,8 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
-  <title>ROUTE TACTICS V4.9 | ルート・タクティクス</title>
+  <title>ROUTE TACTICS V4.10 | ルート・タクティクス</title>
 
-  <!-- iPhone Safari ホーム画面追加（PWAフルスクリーン）用メタタグ -->
   <meta name="apple-mobile-web-app-capable" content="yes" />
   <meta name="mobile-web-app-capable" content="yes" />
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
@@ -180,7 +179,7 @@
       gap: 8px; margin-bottom: 10px;
     }
     .map-frame-box {
-      width: 100%; height: 360px; border-radius: 8px; overflow: hidden;
+      width: 100%; height: 380px; border-radius: 8px; overflow: hidden;
       border: 1px solid #cbd5e1; background: #e2e8f0; position: relative;
     }
     #google-map-canvas { width: 100%; height: 100%; }
@@ -205,9 +204,9 @@
         <div class="brand-title">
           <div class="brand-bar"></div>
           ROUTE TACTICS
-          <span class="ver-pill">V4.9 PWA</span>
+          <span class="ver-pill">V4.10 PWA</span>
         </div>
-        <div class="brand-sub">ルート・タクティクス｜NEXCO DISTANCE TOLL ENGINE, 5-WAYPOINT &amp; TRAFFIC MAP</div>
+        <div class="brand-sub">ルート・タクティクス｜DIRECT POLYLINE RENDERING, NEXCO TOLL ENGINE &amp; 5-WAYPOINT</div>
       </div>
       <div class="user-area">
         <span class="user-badge" id="user-display">👤 JUN</span>
@@ -372,7 +371,7 @@
       <div id="season-alert" class="alert-box"></div>
 
       <div class="note-bar">
-        距離・時間: Google Routes API ＋ TrafficLayer｜ETC料金: NEXCO普通車距離単価基準＋休日割引自動補正｜天気: Open-Meteo
+        距離・時間・ポリライン描画: Google Routes API v2 直接描画｜ETC料金: NEXCO普通車距離単価基準＋休日割引自動補正｜天気: Open-Meteo
       </div>
     </div>
 
@@ -440,10 +439,10 @@
 
       <div class="grid-3" id="cards-grid"></div>
 
-      <!-- Googleマップ埋め込み表示 -->
+      <!-- Googleマップ埋め込み表示（Routes APIポリライン直接描画） -->
       <div class="card" style="margin-top: 16px;">
         <div class="sec-header">
-          <div class="sec-title">🗺️ ルート＆リアルタイム渋滞マップ <span>全経由地反映表示</span></div>
+          <div class="sec-title">🗺️ ルート＆リアルタイム渋滞マップ <span>全経由地・区間色分け表示</span></div>
           <button type="button" id="traffic-toggle-btn" class="btn-chip active" onclick="toggleTrafficLayer()">
             🚦 渋滞線：ON
           </button>
@@ -451,7 +450,7 @@
 
         <div class="map-toolbar">
           <div class="chip-row" style="margin:0;">
-            <button type="button" class="btn-chip active" id="map-tab-mix" onclick="switchMapRoute('mix')">ミックス（経由地反映）表示</button>
+            <button type="button" class="btn-chip active" id="map-tab-mix" onclick="switchMapRoute('mix')">ミックス（青=高速 / 橙=下道）</button>
             <button type="button" class="btn-chip" id="map-tab-hw" onclick="switchMapRoute('hw')">全高速ルート表示</button>
             <button type="button" class="btn-chip" id="map-tab-local" onclick="switchMapRoute('local')">全下道ルート表示</button>
           </div>
@@ -517,9 +516,9 @@
 
   let cachedRoutes = null;
   let gMapInstance = null;
-  let directionsService = null;
-  let directionsRenderer = null;
   let trafficLayer = null;
+  let activePolylines = [];
+  let activeMarkers = [];
   let isTrafficOn = true;
   let currentMapRouteType = 'mix';
   let loadedMapApiKey = '';
@@ -798,14 +797,14 @@
       gmaps: document.getElementById('gmaps-key').value,
       tomtom: document.getElementById('tomtom-key').value
     };
-    localStorage.setItem('route_tactics_v49', JSON.stringify(obj));
+    localStorage.setItem('route_tactics_v410', JSON.stringify(obj));
     renderPlaceChips();
     renderWaypointsUI();
     if (!silent) alert('設定（燃費・登録地・よく使うIC・APIキー）を端末に保存しました。');
   }
 
   function loadAllSettings() {
-    const raw = localStorage.getItem('route_tactics_v49') || localStorage.getItem('route_tactics_v47') || localStorage.getItem('route_tactics_v46');
+    const raw = localStorage.getItem('route_tactics_v410') || localStorage.getItem('route_tactics_v49') || localStorage.getItem('route_tactics_v47');
     if (!raw) return;
     try {
       const obj = JSON.parse(raw);
@@ -829,20 +828,47 @@
     } catch (e) {}
   }
 
-  // ==========================================
-  // NEXCO普通車 距離制標準ETC料金推計関数
-  // （普通車: ターミナルチャージ150円 + 24.6円/km × 1.1(税) × 実質高速率0.88）
-  // ==========================================
   function estimateNexcoStandardToll(distKm) {
     if (!distKm || distKm <= 2) return 0;
-    // ICまでのアクセス下道分（約12%）を差し引いた高速本線距離ベースで算出
     const hwNetKm = Math.max(1, distKm * 0.88);
     const raw = (150 + hwNetKm * 24.6) * 1.1;
     return Math.round(raw / 10) * 10;
   }
 
   // ==========================================
-  // メイン比較実行（全高速・全下道も経由地経由で0kmバグ完全解消）
+  // Google Encoded Polyline デコーダー（Directions API不要で線を描画）
+  // ==========================================
+  function decodeEncodedPolyline(encoded) {
+    if (!encoded) return [];
+    let index = 0, len = encoded.length;
+    let lat = 0, lng = 0;
+    const path = [];
+    while (index < len) {
+      let b, shift = 0, result = 0;
+      do {
+        b = encoded.charCodeAt(index++) - 63;
+        result |= (b & 0x1f) << shift;
+        shift += 5;
+      } while (b >= 0x20);
+      const dlat = ((result & 1) ? ~(result >> 1) : (result >> 1));
+      lat += dlat;
+
+      shift = 0; result = 0;
+      do {
+        b = encoded.charCodeAt(index++) - 63;
+        result |= (b & 0x1f) << shift;
+        shift += 5;
+      } while (b >= 0x20);
+      const dlng = ((result & 1) ? ~(result >> 1) : (result >> 1));
+      lng += dlng;
+
+      path.push({ lat: lat / 1e5, lng: lng / 1e5 });
+    }
+    return path;
+  }
+
+  // ==========================================
+  // メイン比較実行（ポリライン座標も同時取得）
   // ==========================================
   async function runComparison() {
     syncWaypointsFromDom();
@@ -883,7 +909,6 @@
     if (gmapsKey) {
       statusBadge.textContent = `Google Routes API 取得中（全${legsDef.length}区間 × 3パターン）...`;
       try {
-        // ミックス用・全高速用・全下道用の各区間を並列取得（周回ルートでも0kmにならない）
         const [mixResList, hwResList, localResList] = await Promise.all([
           Promise.all(legsDef.map(leg => callRoutesApi(gmapsKey, leg.fromApi, leg.toApi, !leg.isHw))),
           Promise.all(legsDef.map(leg => callRoutesApi(gmapsKey, leg.fromApi, leg.toApi, false))),
@@ -914,7 +939,8 @@
               min: r.min,
               rawApiToll: r.toll,
               resolvedApiToll,
-              nexcoToll: estToll
+              nexcoToll: estToll,
+              encodedPolyline: r.encodedPolyline
             };
           });
 
@@ -958,7 +984,7 @@
       headers: {
         'Content-Type': 'application/json',
         'X-Goog-Api-Key': apiKey,
-        'X-Goog-FieldMask': 'routes.duration,routes.distanceMeters,routes.travelAdvisory.tollInfo'
+        'X-Goog-FieldMask': 'routes.duration,routes.distanceMeters,routes.polyline.encodedPolyline,routes.travelAdvisory.tollInfo'
       },
       body: JSON.stringify({
         origin: { address: origin },
@@ -982,13 +1008,14 @@
 
     const distKm = Number(((r.distanceMeters || 0) / 1000).toFixed(1));
     const min = Math.round(parseInt((r.duration || '0s').replace('s', ''), 10) / 60);
+    const encodedPolyline = r.polyline?.encodedPolyline || '';
     let toll = 0;
     const prices = r.travelAdvisory?.tollInfo?.estimatedPrice;
     if (prices && prices.length > 0) {
       const jpy = prices.find(p => p.currencyCode === 'JPY') || prices[0];
       toll = Number(jpy.units || 0);
     }
-    return { distKm, min, toll };
+    return { distKm, min, toll, encodedPolyline };
   }
 
   function setDemoData(origin, dest, activeWps, legsDef) {
@@ -1000,7 +1027,7 @@
         const m = Math.round((useHw ? 34 : 58) * speedFactor);
         const t = useHw ? estimateNexcoStandardToll(d) : 0;
         distKm += d; min += m; nexcoToll += t;
-        return { ...def, isHw: useHw, distKm: d, min: m, rawApiToll: t, resolvedApiToll: t, nexcoToll: t };
+        return { ...def, isHw: useHw, distKm: d, min: m, rawApiToll: t, resolvedApiToll: t, nexcoToll: t, encodedPolyline: '' };
       });
       return { distKm: Number(distKm.toFixed(1)), min, apiToll: nexcoToll, nexcoToll, legs: detailed };
     };
@@ -1082,6 +1109,9 @@
     return { icon: '☁️', label: '曇り' };
   }
 
+  // ==========================================
+  // Googleマップ埋め込み表示（Routes APIポリライン直接描画）
+  // ==========================================
   function renderEmbeddedMap(apiKey, origin, activeWps, dest) {
     const canvas = document.getElementById('google-map-canvas');
     const note = document.getElementById('map-mode-note');
@@ -1098,7 +1128,7 @@
       return;
     }
 
-    note.textContent = 'Google Maps JS TrafficLayer 連動中（全経由地反映）';
+    note.textContent = 'Routes API ポリライン直接描画 ＋ TrafficLayer 連動中';
 
     const initAndDraw = () => {
       if (!gMapInstance) {
@@ -1108,8 +1138,6 @@
           mapTypeControl: false,
           streetViewControl: false
         });
-        directionsService = new google.maps.DirectionsService();
-        directionsRenderer = new google.maps.DirectionsRenderer({ map: gMapInstance });
         trafficLayer = new google.maps.TrafficLayer();
         if (isTrafficOn) trafficLayer.setMap(gMapInstance);
       }
@@ -1153,26 +1181,63 @@
   }
 
   function drawSelectedRouteOnMap() {
-    if (!directionsService || !directionsRenderer || !cachedRoutes) return;
-    const { origin, activeWps, dest } = cachedRoutes;
+    if (!gMapInstance || !cachedRoutes) return;
 
-    const req = {
-      origin,
-      destination: dest,
-      travelMode: google.maps.TravelMode.DRIVING,
-      avoidHighways: currentMapRouteType === 'local',
-      avoidTolls: currentMapRouteType === 'local'
-    };
+    // 既存の線とピンをクリア
+    activePolylines.forEach(p => p.setMap(null));
+    activeMarkers.forEach(m => m.setMap(null));
+    activePolylines = [];
+    activeMarkers = [];
 
-    if (activeWps && activeWps.length > 0) {
-      req.waypoints = activeWps.map(w => ({ location: w.api, stopover: true }));
-    }
+    const routeObj = currentMapRouteType === 'hw'
+      ? cachedRoutes.fullHw
+      : (currentMapRouteType === 'local' ? cachedRoutes.fullLocal : cachedRoutes.mix);
 
-    directionsService.route(req, (result, status) => {
-      if (status === 'OK') {
-        directionsRenderer.setDirections(result);
+    if (!routeObj || !routeObj.legs) return;
+
+    const bounds = new google.maps.LatLngBounds();
+    let hasPoints = false;
+
+    routeObj.legs.forEach((leg, idx) => {
+      const coords = decodeEncodedPolyline(leg.encodedPolyline);
+      if (coords.length === 0) return;
+      hasPoints = true;
+
+      coords.forEach(pt => bounds.extend(pt));
+
+      // 高速区間は濃い青(#2563eb)、下道区間はオレンジ(#f97316)で色分け描画
+      const lineColor = leg.isHw ? '#2563eb' : '#f97316';
+      const poly = new google.maps.Polyline({
+        path: coords,
+        geodesic: true,
+        strokeColor: lineColor,
+        strokeOpacity: 0.9,
+        strokeWeight: 6,
+        map: gMapInstance
+      });
+      activePolylines.push(poly);
+
+      // 各地点のマーカーピン配置
+      if (idx === 0) {
+        activeMarkers.push(new google.maps.Marker({
+          position: coords[0],
+          map: gMapInstance,
+          label: 'S',
+          title: `出発: ${leg.fromRaw}`
+        }));
       }
+      const isLast = idx === routeObj.legs.length - 1;
+      activeMarkers.push(new google.maps.Marker({
+        position: coords[coords.length - 1],
+        map: gMapInstance,
+        label: isLast ? 'G' : String(idx + 1),
+        title: isLast ? `到着: ${leg.toRaw}` : `経由地${idx + 1}: ${leg.toRaw}`
+      }));
     });
+
+    if (hasPoints) {
+      gMapInstance.fitBounds(bounds);
+    }
   }
 
   function calcFinalEtc(rawToll) {
