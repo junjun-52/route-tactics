@@ -2,7 +2,7 @@
 const svgIcon=`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512"><rect width="512" height="512" rx="112" fill="#0f172a"/><path d="M120 370 L210 150 L295 290 L392 135" fill="none" stroke="#f97316" stroke-width="38" stroke-linecap="round" stroke-linejoin="round"/><circle cx="120" cy="370" r="24" fill="#38bdf8"/><circle cx="392" cy="135" r="26" fill="#22c55e"/></svg>`;
 const iconUrl="data:image/svg+xml;charset=utf-8,"+encodeURIComponent(svgIcon);
 const touchEl=document.getElementById("appleTouchIcon");if(touchEl)touchEl.href=iconUrl;
-const manifest={name:"ROUTE TACTICS V4.26",short_name:"ROUTE TACTICS",start_url:"./",display:"standalone",background_color:"#0f172a",theme_color:"#0f172a",icons:[{src:iconUrl,sizes:"512x512",type:"image/svg+xml"}]};
+const manifest={name:"ROUTE TACTICS V4.27",short_name:"ROUTE TACTICS",start_url:"./",display:"standalone",background_color:"#0f172a",theme_color:"#0f172a",icons:[{src:iconUrl,sizes:"512x512",type:"image/svg+xml"}]};
 const manifestEl=document.getElementById("pwaManifest");if(manifestEl)manifestEl.href="data:application/manifest+json;charset=utf-8,"+encodeURIComponent(JSON.stringify(manifest));
 })();
 const STORAGE_KEY="route_tactics_v413";
@@ -99,7 +99,11 @@ function clearMacroIc(legIdx,field){setMacroIc(legIdx,field,"");}
 function applyMacroIcExitFix(legIdx,field){
 const el=document.getElementById(`macro_${field}_${legIdx}`);if(!el||!el.value.trim()){showToast("先にIC名を入力してください");return;}
 let v=el.value.trim();
-if(!v.includes("出口")&&!v.includes("周辺")){v=v.replace(/IC$/i,"IC 出口周辺");if(!v.includes("出口"))v+=" 出口周辺";el.value=v;macroConfigs[legIdx][field]=v;showToast("✨ IC出口付近の一般道座標へ補正しました");}
+if(!v.includes("出口")&&!v.includes("入口")&&!v.includes("周辺")){
+const suffix=field==="entryIc"?"IC 入口周辺":"IC 出口周辺";
+v=v.replace(/IC$/i,suffix);if(!v.includes("周辺"))v+=" 周辺";
+el.value=v;macroConfigs[legIdx][field]=v;showToast("✨ ICゲート手前の一般道座標へ補正しました");
+}
 }
 function syncUiToState(){
 for(let i=0;i<stops.length;i++){
@@ -157,32 +161,39 @@ html+=`<div class="leg-mode-box ${useHwy?"":"local-mode"}" style="margin:8px 0;"
 }
 document.getElementById("macroLegsContainer").innerHTML=html;
 }
+function formatIcForApi(icText,role){
+const t=(icText||"").trim();
+if(!t||/^\s*-?\d+(?:\.\d+)?\s*,\s*-?\d+(?:\.\d+)?\s*$/.test(t))return t;
+if(/(入口|出口|周辺|料金所)/.test(t))return t;
+return role==="entry"?`${t} 入口`:`${t} 出口`;
+}
 function expandMixPlan(origin,dest,stopsArr,configsArr){
 const nodes=[{name:origin,type:"start",stay:0},...stopsArr.map((s)=>({name:s.location.trim(),type:"stop",stay:Math.max(0,Number(s.stayMin)||0)})),{name:dest,type:"end",stay:0}];
-const points=[origin],pointTypes=["start"],stayMins=[],subModes=[],forcedIcs=[null];
+const points=[origin],apiPoints=[origin],pointTypes=["start"],stayMins=[],subModes=[],forcedIcs=[null];
 for(let i=0;i<nodes.length-1;i++){
 const cfg=configsArr[i]||{useHwy:true,entryIc:"",exitIc:""},nextNode=nodes[i+1];
 if(!cfg.useHwy){
-subModes.push("local");points.push(nextNode.name);pointTypes.push(nextNode.type);stayMins.push(nextNode.stay);forcedIcs.push(null);
+subModes.push("local");points.push(nextNode.name);apiPoints.push(nextNode.name);pointTypes.push(nextNode.type);stayMins.push(nextNode.stay);forcedIcs.push(null);
 }else{
 const en=(cfg.entryIc||"").trim(),ex=(cfg.exitIc||"").trim();
+const apiEn=formatIcForApi(en,"entry"),apiEx=formatIcForApi(ex,"exit");
 if(en&&ex){
-subModes.push("local");points.push(en);pointTypes.push("via");stayMins.push(0);forcedIcs.push(null);
-subModes.push("hwy");points.push(ex);pointTypes.push("via");stayMins.push(0);forcedIcs.push({entry:en,exit:ex});
-subModes.push("local");points.push(nextNode.name);pointTypes.push(nextNode.type);stayMins.push(nextNode.stay);forcedIcs.push(null);
+subModes.push("local");points.push(en);apiPoints.push(apiEn);pointTypes.push("via");stayMins.push(0);forcedIcs.push(null);
+subModes.push("hwy");points.push(ex);apiPoints.push(apiEx);pointTypes.push("via");stayMins.push(0);forcedIcs.push({entry:en,exit:ex});
+subModes.push("local");points.push(nextNode.name);apiPoints.push(nextNode.name);pointTypes.push(nextNode.type);stayMins.push(nextNode.stay);forcedIcs.push(null);
 }else if(en&&!ex){
-subModes.push("local");points.push(en);pointTypes.push("via");stayMins.push(0);forcedIcs.push(null);
-subModes.push("hwy");points.push(nextNode.name);pointTypes.push(nextNode.type);stayMins.push(nextNode.stay);forcedIcs.push({entry:en,exit:null});
+subModes.push("local");points.push(en);apiPoints.push(apiEn);pointTypes.push("via");stayMins.push(0);forcedIcs.push(null);
+subModes.push("hwy");points.push(nextNode.name);apiPoints.push(nextNode.name);pointTypes.push(nextNode.type);stayMins.push(nextNode.stay);forcedIcs.push({entry:en,exit:null});
 }else if(!en&&ex){
-subModes.push("hwy");points.push(ex);pointTypes.push("via");stayMins.push(0);forcedIcs.push({entry:null,exit:ex});
-subModes.push("local");points.push(nextNode.name);pointTypes.push(nextNode.type);stayMins.push(nextNode.stay);forcedIcs.push(null);
+subModes.push("hwy");points.push(ex);apiPoints.push(apiEx);pointTypes.push("via");stayMins.push(0);forcedIcs.push({entry:null,exit:ex});
+subModes.push("local");points.push(nextNode.name);apiPoints.push(nextNode.name);pointTypes.push(nextNode.type);stayMins.push(nextNode.stay);forcedIcs.push(null);
 }else{
-subModes.push("hwy");points.push(nextNode.name);pointTypes.push(nextNode.type);stayMins.push(nextNode.stay);forcedIcs.push(null);
+subModes.push("hwy");points.push(nextNode.name);apiPoints.push(nextNode.name);pointTypes.push(nextNode.type);stayMins.push(nextNode.stay);forcedIcs.push(null);
 }
 }
 }
 stayMins.pop();
-return{points,pointTypes,stayMins,subModes,forcedIcs:forcedIcs.slice(1)};
+return{points,apiPoints,pointTypes,stayMins,subModes,forcedIcs:forcedIcs.slice(1)};
 }
 function callRoutesApiCached(origin,destination,isHighway,apiKey,cacheMap){
 const key=`${origin}__${destination}__${isHighway?"hwy":"local"}`;if(cacheMap.has(key))return cacheMap.get(key);
@@ -238,10 +249,15 @@ return{hasTollRoad,urbanType:detectedUrban,urbanMeters,nexcoMeters,estHwyKm:Math
 }
 function buildWaypointPayload(text){const m=text.match(/^\s*(-?\d+(?:\.\d+)?)\s*,\s*(-?\d+(?:\.\d+)?)\s*$/);return m?{location:{latLng:{latitude:parseFloat(m[1]),longitude:parseFloat(m[2])}}}:{address:text};}
 function calculateLegToll(legData,isHighway,depDateObj,arrDateObj,opts){
-if(!isHighway||(!legData.hasTollRoad&&legData.googleToll<=0))return{normalToll:0,finalToll:0,discountLabel:"",actuallyHwy:false,roadTags:[],icSpanText:""};
-let baseNormal=legData.googleToll;
-if(baseNormal<=0&&opts.useNexcoFallback){const km=legData.highwayKm>0?legData.highwayKm:legData.distanceKm*0.75;baseNormal=Math.max(300,Math.round(((150+km*24.6)*1.1)/10)*10);}
-if(baseNormal<=0)return{normalToll:0,finalToll:0,discountLabel:"",actuallyHwy:false,roadTags:[],icSpanText:""};
+if(!isHighway||(!legData.hasTollRoad&&legData.googleToll<=0))return{normalToll:0,finalToll:0,discountLabel:"",actuallyHwy:false,roadTags:[],icSpanText:"",isEstimated:false};
+let baseNormal=legData.googleToll,isEstimated=false;
+const km=legData.highwayKm>0?legData.highwayKm:legData.distanceKm*0.75;
+const nexcoEst=Math.max(300,Math.round(((150+km*24.6)*1.1)/10)*10);
+if(opts.useNexcoFallback){
+if(baseNormal<=0){baseNormal=nexcoEst;isEstimated=true;}
+else if(!legData.urbanType&&km>=12&&baseNormal<nexcoEst*0.72){baseNormal=nexcoEst;isEstimated=true;}
+}
+if(baseNormal<=0)return{normalToll:0,finalToll:0,discountLabel:"",actuallyHwy:false,roadTags:[],icSpanText:"",isEstimated:false};
 const isMidnight=opts.useMidnight?checkMidnightOverlap(depDateObj,arrDateObj):false,isHoliday=opts.useHoliday;
 let discountLabel="",finalToll=baseNormal;
 if(isHoliday||isMidnight){
@@ -259,7 +275,7 @@ let icSpanText="";
 if(enIc&&exIc&&enIc!==exIc)icSpanText=`${enIc} ➔ ${exIc}`;
 else if(enIc)icSpanText=`${enIc}〜`;
 else if(exIc)icSpanText=`〜${exIc}`;
-return{normalToll:baseNormal,finalToll,discountLabel,actuallyHwy:true,roadTags:legData.roadTags||[],icSpanText};
+return{normalToll:baseNormal,finalToll,discountLabel,actuallyHwy:true,roadTags:legData.roadTags||[],icSpanText,isEstimated};
 }
 function checkMidnightOverlap(startDt,endDt){for(let t=startDt.getTime();t<=endDt.getTime();t+=600000){const h=new Date(t).getHours();if(h>=0&&h<4)return true;}return false;}
 function buildScheduleForStrategy(points,pointTypes,rawLegs,modes,stayMins,baseDateObj,timeMode,opts,forcedIcsArr){
@@ -279,7 +295,7 @@ finalIcSpan=`${fEn} ➔ ${fEx}`;
 }
 totalDistKm+=leg.distanceKm;totalNormalToll+=tollInfo.normalToll;totalFinalToll+=tollInfo.finalToll;
 const destType=!isLastLeg&&pointTypes[i+1]?pointTypes[i+1]:"end";
-scheduledLegs.push({index:i+1,from:points[i],to:points[i+1],destType,isHwy:tollInfo.actuallyHwy,roadTags:tollInfo.roadTags,icSpanText:finalIcSpan,distanceKm:leg.distanceKm,durationMin:leg.durationMin,depTime:dep,arrTime:arr,stayMin:stay,nextDepTime:nextDep,normalToll:tollInfo.normalToll,finalToll:tollInfo.finalToll,discountLabel:tollInfo.discountLabel,encodedPolyline:leg.encodedPolyline,startLatLng:leg.startLatLng,endLatLng:leg.endLatLng,weather:null});
+scheduledLegs.push({index:i+1,from:points[i],to:points[i+1],destType,isHwy:tollInfo.actuallyHwy,roadTags:tollInfo.roadTags,icSpanText:finalIcSpan,isEstimated:tollInfo.isEstimated,distanceKm:leg.distanceKm,durationMin:leg.durationMin,depTime:dep,arrTime:arr,stayMin:stay,nextDepTime:nextDep,normalToll:tollInfo.normalToll,finalToll:tollInfo.finalToll,discountLabel:tollInfo.discountLabel,encodedPolyline:leg.encodedPolyline,startLatLng:leg.startLatLng,endLatLng:leg.endLatLng,weather:null});
 cursorMs=nextDep.getTime();
 }
 const endTime=new Date(cursorMs),fuelCost=Math.round((totalDistKm/opts.fuelEfficiency)*opts.gasPrice);
@@ -300,11 +316,11 @@ const baseDateObj=new Date(yy,mm-1,dd,hh,min,0),timeMode=document.getElementById
 const opts={fuelEfficiency:parseFloat(document.getElementById("fuelEfficiency").value)||14.0,gasPrice:parseInt(document.getElementById("gasPrice").value,10)||160,splitCount:Math.max(1,parseInt(document.getElementById("splitCount").value,10)||1),useHoliday:document.getElementById("chkHolidayDisc").checked,useMidnight:document.getElementById("chkMidnightDisc").checked,excludeUrban:document.getElementById("chkUrbanExclude").checked,useNexcoFallback:document.getElementById("chkNexcoFallback").checked};
 const commonPoints=[origin,...stops.map((s)=>s.location.trim()),dest],commonPointTypes=["start",...stops.map(()=>"stop"),"end"],commonStayMins=stops.map((s)=>Math.max(0,Number(s.stayMin)||0));
 const hwyModes=new Array(commonPoints.length-1).fill("hwy"),localModes=new Array(commonPoints.length-1).fill("local");
-const btn=document.getElementById("btnExecute");btn.disabled=true;btn.textContent="⏳ ルート・実利用IC・ETC料金・天気を計算中...";
+const btn=document.getElementById("btnExecute");btn.disabled=true;btn.textContent="⏳ ルート・ICゲート判定・ETC料金・天気を計算中...";
 try{
 const routeCache=new Map();
 const[mixRawLegs,hwyRawLegs,localRawLegs]=await Promise.all([
-Promise.all(mixPlan.subModes.map((m,i)=>callRoutesApiCached(mixPlan.points[i],mixPlan.points[i+1],m==="hwy",apiKey,routeCache))),
+Promise.all(mixPlan.subModes.map((m,i)=>callRoutesApiCached(mixPlan.apiPoints[i],mixPlan.apiPoints[i+1],m==="hwy",apiKey,routeCache))),
 Promise.all(hwyModes.map((_,i)=>callRoutesApiCached(commonPoints[i],commonPoints[i+1],true,apiKey,routeCache))),
 Promise.all(localModes.map((_,i)=>callRoutesApiCached(commonPoints[i],commonPoints[i+1],false,apiKey,routeCache)))
 ]);
@@ -393,7 +409,8 @@ let etcHtml="ETC 0円",roadTagHtml="",icBadgeHtml="";
 if(leg.isHwy){
 if(leg.roadTags&&leg.roadTags.length>0)roadTagHtml=` [${escapeHtml(leg.roadTags.join("/"))}]`;
 if(leg.icSpanText)icBadgeHtml=` <span style="font-size:11px;background:#eef2ff;color:#3730a3;border:1px solid #c7d2fe;padding:1px 7px;border-radius:5px;font-weight:800;">🛣️ ${escapeHtml(leg.icSpanText)}</span>`;
-etcHtml=leg.normalToll>leg.finalToll?`<span class="etc-disc">${leg.discountLabel} ETC ${leg.finalToll.toLocaleString()}円</span> <span class="etc-orig">(通常${leg.normalToll.toLocaleString()}円)</span>`:`ETC ${leg.finalToll.toLocaleString()}円`;
+const estTag=leg.isEstimated?"・距離補完":"";
+etcHtml=leg.normalToll>leg.finalToll?`<span class="etc-disc">${leg.discountLabel}${estTag} ETC ${leg.finalToll.toLocaleString()}円</span> <span class="etc-orig">(通常${leg.normalToll.toLocaleString()}円)</span>`:`ETC ${leg.finalToll.toLocaleString()}円${estTag?` (${estTag})`:""}`;
 }
 const roleBadge=leg.destType==="via"?` <span style="font-size:11px;background:#ffedd5;color:#9a3412;padding:1px 6px;border-radius:5px;font-weight:800;">ミックス経由IC</span>`:leg.destType==="stop"?` <span style="font-size:11px;background:#dbeafe;color:#1e40af;padding:1px 6px;border-radius:5px;font-weight:800;">立ち寄り地</span>`:"";
 const stayHtml=leg.stayMin>0?`<span class="stay-pill">⏱ ${escapeHtml(leg.to)} 滞在${leg.stayMin}分 ➔ ${formatTime(leg.nextDepTime)}発</span>`:"";
