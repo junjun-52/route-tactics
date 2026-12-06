@@ -1,9 +1,9 @@
-<!DOCTYPE html><html lang="ja"><head><meta charset="UTF-8" /><meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" /><title>ROUTE TACTICS V4.26 | ルート・タクティクス</title>
+<!DOCTYPE html><html lang="ja"><head><meta charset="UTF-8" /><meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" /><title>ROUTE TACTICS V4.27 | ルート・タクティクス</title>
 <meta name="apple-mobile-web-app-capable" content="yes" /><meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" /><meta name="apple-mobile-web-app-title" content="ROUTE TACTICS" /><meta name="theme-color" content="#0f172a" />
 <link rel="apple-touch-icon" id="appleTouchIcon" href="" /><link rel="manifest" id="pwaManifest" href="" />
-<link rel="stylesheet" href="./style.css?v=4.26" />
+<link rel="stylesheet" href="./style.css?v=4.27" />
 <script src="https://cdn.jsdelivr.net/npm/@holiday-jp/holiday_jp@2.4.1/release/holiday_jp.min.js"></script></head><body>
-<header class="app-header"><div class="header-inner"><div class="brand-area"><div class="brand-bar"></div><div><div class="brand-title">ROUTE TACTICS <span class="version-badge">V4.26 PWA</span></div><div class="brand-sub">ルート・タクティクス｜DUAL-IC MIX PLANNER, AUTO IC DETECTOR, ETC &amp; LEG WEATHER</div></div></div><div class="profile-pill"><span>👤 <span id="profileNameDisplay">JUN</span></span><button type="button" class="profile-btn" onclick="switchProfile()">名前・切替</button></div></div></header>
+<header class="app-header"><div class="header-inner"><div class="brand-area"><div class="brand-bar"></div><div><div class="brand-title">ROUTE TACTICS <span class="version-badge">V4.27 PWA</span></div><div class="brand-sub">ルート・タクティクス｜IC GATE ROUTING GUARD, DUAL-IC MIX PLANNER, ETC &amp; LEG WEATHER</div></div></div><div class="profile-pill"><span>👤 <span id="profileNameDisplay">JUN</span></span><button type="button" class="profile-btn" onclick="switchProfile()">名前・切替</button></div></div></header>
 <main class="container">
 <section class="card"><div class="section-head"><div class="section-title-wrap"><div class="sec-accent"></div><span class="sec-num">01 / VEHICLE &amp; PLACES</span><span class="sec-title">車両・登録地・よく使うIC・API設定</span></div></div>
 <div class="grid-3"><div class="field"><label for="fuelEfficiency">燃費 (km/L)</label><input type="number" id="fuelEfficiency" step="0.1" min="1" value="14.0" /></div><div class="field"><label for="gasPrice">ガソリン単価 (円/L)</label><input type="number" id="gasPrice" step="1" min="50" value="160" /></div><div class="field"><label for="splitCount">割り勘人数 (人)</label><input type="number" id="splitCount" step="1" min="1" max="20" value="1" /></div></div>
@@ -19,8 +19,8 @@
 <label class="check-item"><input type="checkbox" id="chkHolidayDisc" /><div><div class="check-title">ETC休日割引（-30%）を反映する</div><div class="check-desc">走行日が土日祝なら自動でONになります（手動切替も可）</div></div></label>
 <label class="check-item"><input type="checkbox" id="chkMidnightDisc" checked /><div><div class="check-title">ETC深夜割引（0:00〜4:00走行区間 -30%）を自動判定する</div><div class="check-desc">平日でも該当時間帯に走行する区間へ自動的に深夜割引を反映</div></div></label>
 <label class="check-item"><input type="checkbox" id="chkUrbanExclude" checked /><div><div class="check-title">全国の都市高速・大都市均一区間（首都高/阪神/名古屋高速/名二環/外環等）の割引対象外を考慮</div><div class="check-desc">路線名を全国網羅で自動検出し、都市高速・均一区間分を除いたNEXCO地方部のみ30%割引を適用</div></div></label>
-<label class="check-item"><input type="checkbox" id="chkNexcoFallback" checked /><div><div class="check-title">Google公式ETC料金＋NEXCO距離制補完エンジンを有効にする</div><div class="check-desc">Google公式料金を最優先しつつ、IC指定等で0円になった場合のみNEXCO単価で補完</div></div></label>
-</div><div class="muted-note">全国路線・実利用IC自動検出・公式ETC料金: Google Routes API v2｜割引計算: 区間走行時刻連動（休日/深夜 -30%）</div></section>
+<label class="check-item"><input type="checkbox" id="chkNexcoFallback" checked /><div><div class="check-title">Google公式ETC料金＋NEXCO距離制自動補完エンジンを有効にする</div><div class="check-desc">IC指定時の入口ゲート自動誘導に加え、万一の料金抜け漏れ時もNEXCO単価で自動補完</div></div></label>
+</div><div class="muted-note">全国路線・IC入口/出口ゲート自動誘導・公式ETC料金: Google Routes API v2｜割引計算: 区間走行時刻連動</div></section>
 <section class="card"><div class="section-head"><div class="section-title-wrap"><div class="sec-accent"></div><span class="sec-num">03 / ROUTE TACTICS</span><span class="sec-title">立ち寄り順（全ルート共通）＆ 区間別ミックスIC設定</span></div><span id="stopCountBadge" class="version-badge" style="background:var(--navy);">立ち寄り 0 / 4 ヶ所</span></div>
 <div style="background:#eff6ff;border:1.5px solid #93c5fd;border-radius:12px;padding:12px;margin-bottom:14px;">
 <div style="font-size:13px;font-weight:900;color:#1e3a8a;margin-bottom:8px;">STEP 1｜メインルート（全高速・ミックス・全下道で共通の立ち寄り順）</div>
@@ -31,7 +31,7 @@
 </div>
 <div style="background:#fffaf5;border:1.5px solid #fdba74;border-radius:12px;padding:12px;">
 <div style="font-size:13px;font-weight:900;color:#9a3412;margin-bottom:4px;">STEP 2｜区間ごとのミックス走行モード（乗るIC・降りるICの2枠指定可）</div>
-<div class="muted-note" style="margin:0 0 8px;color:#c2410c;">※「乗るIC」「降りるIC」は両方入力・片方だけ入力・空欄（最寄りIC自動）のいずれにも対応し、ミックスルートのみに反映されます。</div>
+<div class="muted-note" style="margin:0 0 8px;color:#c2410c;">※「乗るIC」「降りるIC」は自動的に入口・出口ゲートを通過するよう補正され、ミックスルートのみに反映されます。</div>
 <div id="macroLegsContainer"></div>
 </div>
 <button type="button" id="btnExecute" class="btn-run" onclick="executeRouteCalculation()">🚀 ルート・滞在時間・天気・コスト比較を実行</button></section>
@@ -41,4 +41,4 @@
 <section class="card"><div class="section-head"><div class="section-title-wrap"><div class="sec-accent"></div><span class="sec-title">🗺️ ルート＆リアルタイム渋滞マップ</span></div><span class="muted-note" style="margin:0;">選択ルートの経由地点・色分け表示</span></div><div class="map-controls"><button type="button" id="btnTrafficToggle" class="map-btn active" onclick="toggleTrafficLayer()">🚦 渋滞線：ON</button><button type="button" id="btnMapMix" class="map-btn active" onclick="switchMapRoute('mix')">ミックス（青=高速 / 橙=下道）</button><button type="button" id="btnMapHwy" class="map-btn" onclick="switchMapRoute('hwy')">全高速（立ち寄り地のみ）</button><button type="button" id="btnMapLocal" class="map-btn" onclick="switchMapRoute('local')">全下道（立ち寄り地のみ）</button></div><div id="map"></div><div class="muted-note">Routes API ポリライン直接描画 ＋ TrafficLayer 連動中</div></section>
 <section class="card"><div class="section-head"><div class="section-title-wrap"><div class="sec-accent"></div><span class="sec-title">🛣️ 区間別タイムスケジュール・実利用IC・ETC割引内訳 ＆ ナビ連携</span></div><div class="tab-group"><button type="button" id="tabMixDetail" class="tab-btn active" onclick="switchDetailTab('mix')">ミックス内訳</button><button type="button" id="tabHwyDetail" class="tab-btn" onclick="switchDetailTab('hwy')">全高速内訳</button></div></div><div id="tollSummaryBox" style="font-size:13px; font-weight:700; line-height:1.7;"></div><div id="legDetailTitle" style="font-size:13px; font-weight:800; margin-top:12px; color:var(--navy);"></div><ul id="legTimelineList" class="leg-timeline"></ul><div id="naviSectionTitle" style="font-size:13px; font-weight:800; margin-top:14px; color:var(--navy);"></div><div id="legNaviGrid" class="navi-grid"></div><div style="font-size:13px; font-weight:800; margin-top:16px; color:var(--navy);">▼ 立ち寄り地ベース 一括ナビ開始</div><div id="bulkNaviGrid" class="navi-grid"></div></section>
 </div></main><div id="toast" class="status-toast"></div>
-<script src="./app.js?v=4.26"></script></body></html>
+<script src="./app.js?v=4.27"></script></body></html>
