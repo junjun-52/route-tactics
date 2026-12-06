@@ -2,12 +2,12 @@
 const svgIcon=`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512"><rect width="512" height="512" rx="112" fill="#0f172a"/><path d="M120 370 L210 150 L295 290 L392 135" fill="none" stroke="#f97316" stroke-width="38" stroke-linecap="round" stroke-linejoin="round"/><circle cx="120" cy="370" r="24" fill="#38bdf8"/><circle cx="392" cy="135" r="26" fill="#22c55e"/></svg>`;
 const iconUrl="data:image/svg+xml;charset=utf-8,"+encodeURIComponent(svgIcon);
 const touchEl=document.getElementById("appleTouchIcon");if(touchEl)touchEl.href=iconUrl;
-const manifest={name:"ROUTE TACTICS V4.25",short_name:"ROUTE TACTICS",start_url:"./",display:"standalone",background_color:"#0f172a",theme_color:"#0f172a",icons:[{src:iconUrl,sizes:"512x512",type:"image/svg+xml"}]};
+const manifest={name:"ROUTE TACTICS V4.26",short_name:"ROUTE TACTICS",start_url:"./",display:"standalone",background_color:"#0f172a",theme_color:"#0f172a",icons:[{src:iconUrl,sizes:"512x512",type:"image/svg+xml"}]};
 const manifestEl=document.getElementById("pwaManifest");if(manifestEl)manifestEl.href="data:application/manifest+json;charset=utf-8,"+encodeURIComponent(JSON.stringify(manifest));
 })();
 const STORAGE_KEY="route_tactics_v413";
 const DEFAULT_SETTINGS={profileName:"JUN",fuelEfficiency:14.0,gasPrice:160,splitCount:1,homeAddress:"愛知県稲沢市",savedPlaces:["岩成台2-1-13","名古屋駅","mozoワンダーシティ","",""],savedIcs:["一宮IC","一宮西IC","小牧IC","土岐IC","春日井IC"],googleApiKey:"",tomtomApiKey:""};
-let appSettings={...DEFAULT_SETTINGS},stops=[],macroConfigs=[{mode:"hwy",ic1:"",ic2:""}],lastResult=null,currentDetailTab="mix",currentMapMode="mix";
+let appSettings={...DEFAULT_SETTINGS},stops=[],macroConfigs=[{useHwy:true,entryIc:"",exitIc:""}],lastResult=null,currentDetailTab="mix",currentMapMode="mix";
 let gMap=null,trafficLayer=null,isTrafficOn=true,mapPolylines=[],mapMarkers=[],mapsScriptLoaded=false;
 function showToast(msg){const el=document.getElementById("toast");el.textContent=msg;el.classList.add("show");clearTimeout(el._timer);el._timer=setTimeout(()=>el.classList.remove("show"),2600);}
 function toggleDrawer(id){document.getElementById(id).classList.toggle("open");}
@@ -74,8 +74,8 @@ if(!navigator.geolocation){showToast("⚠️ お使いのブラウザは位置�
 showToast("📡 現在地を取得中...");
 navigator.geolocation.getCurrentPosition((pos)=>{setInputValue(targetId,`${pos.coords.latitude.toFixed(6)},${pos.coords.longitude.toFixed(6)}`);showToast("📍 現在地をセットしました");},()=>showToast("⚠️ 位置情報の取得が許可されませんでした"),{enableHighAccuracy:true,timeout:8000});
 }
-function addStop(){if(stops.length>=4)return;syncUiToState();stops.push({location:"",stayMin:0});macroConfigs.push({mode:"hwy",ic1:"",ic2:""});renderAllRouteUi();}
-function removeStop(idx){syncUiToState();stops.splice(idx,1);macroConfigs.splice(idx+1,1);if(macroConfigs.length===0)macroConfigs=[{mode:"hwy",ic1:"",ic2:""}];renderAllRouteUi();}
+function addStop(){if(stops.length>=4)return;syncUiToState();stops.push({location:"",stayMin:0});macroConfigs.push({useHwy:true,entryIc:"",exitIc:""});renderAllRouteUi();}
+function removeStop(idx){syncUiToState();stops.splice(idx,1);macroConfigs.splice(idx+1,1);if(macroConfigs.length===0)macroConfigs=[{useHwy:true,entryIc:"",exitIc:""}];renderAllRouteUi();}
 function moveStop(idx,dir){
 const target=idx+dir;if(target<0||target>=stops.length)return;
 syncUiToState();const tmp=stops[idx];stops[idx]=stops[target];stops[target]=tmp;renderAllRouteUi();
@@ -89,16 +89,17 @@ if(stops[idx])stops[idx].stayMin=num;
 }
 function onMacroModeChange(legIdx){
 const sel=document.getElementById(`macroMode_${legIdx}`);if(!sel)return;
-syncUiToState();macroConfigs[legIdx].mode=sel.value;renderMacroLegs();
+syncUiToState();macroConfigs[legIdx].useHwy=sel.value==="hwy";renderMacroLegs();
 }
-function setMacroIc(legIdx,slot,val){
-const el=document.getElementById(`macroIc${slot}_${legIdx}`);if(el)el.value=val;
-if(macroConfigs[legIdx])macroConfigs[legIdx][`ic${slot}`]=val;
+function setMacroIc(legIdx,field,val){
+const el=document.getElementById(`macro_${field}_${legIdx}`);if(el)el.value=val;
+if(macroConfigs[legIdx])macroConfigs[legIdx][field]=val;
 }
-function applyMacroIcExitFix(legIdx,slot){
-const el=document.getElementById(`macroIc${slot}_${legIdx}`);if(!el||!el.value.trim()){showToast("先にIC名を入力してください");return;}
+function clearMacroIc(legIdx,field){setMacroIc(legIdx,field,"");}
+function applyMacroIcExitFix(legIdx,field){
+const el=document.getElementById(`macro_${field}_${legIdx}`);if(!el||!el.value.trim()){showToast("先にIC名を入力してください");return;}
 let v=el.value.trim();
-if(!v.includes("出口")&&!v.includes("周辺")){v=v.replace(/IC$/i,"IC 出口周辺");if(!v.includes("出口"))v+=" 出口周辺";el.value=v;macroConfigs[legIdx][`ic${slot}`]=v;showToast("✨ IC出口付近の一般道座標へ補正しました");}
+if(!v.includes("出口")&&!v.includes("周辺")){v=v.replace(/IC$/i,"IC 出口周辺");if(!v.includes("出口"))v+=" 出口周辺";el.value=v;macroConfigs[legIdx][field]=v;showToast("✨ IC出口付近の一般道座標へ補正しました");}
 }
 function syncUiToState(){
 for(let i=0;i<stops.length;i++){
@@ -107,11 +108,11 @@ if(locEl)stops[i].location=locEl.value;
 if(stayEl)stops[i].stayMin=Math.max(0,parseInt(stayEl.value,10)||0);
 }
 for(let i=0;i<stops.length+1;i++){
-if(!macroConfigs[i])macroConfigs[i]={mode:"hwy",ic1:"",ic2:""};
-const mEl=document.getElementById(`macroMode_${i}`),ic1El=document.getElementById(`macroIc1_${i}`),ic2El=document.getElementById(`macroIc2_${i}`);
-if(mEl)macroConfigs[i].mode=mEl.value;
-if(ic1El)macroConfigs[i].ic1=ic1El.value;
-if(ic2El)macroConfigs[i].ic2=ic2El.value;
+if(!macroConfigs[i])macroConfigs[i]={useHwy:true,entryIc:"",exitIc:""};
+const mEl=document.getElementById(`macroMode_${i}`),enEl=document.getElementById(`macro_entryIc_${i}`),exEl=document.getElementById(`macro_exitIc_${i}`);
+if(mEl)macroConfigs[i].useHwy=mEl.value==="hwy";
+if(enEl)macroConfigs[i].entryIc=enEl.value;
+if(exEl)macroConfigs[i].exitIc=exEl.value;
 }
 }
 function renderAllRouteUi(){renderStopsList();renderMacroLegs();}
@@ -122,8 +123,7 @@ let placeChips="";
 if(appSettings.homeAddress)placeChips+=`<button type="button" class="chip" onclick="setStopLocation(__IDX__, '${escapeJs(appSettings.homeAddress)}')">🏠 自宅</button>`;
 (appSettings.savedPlaces||[]).forEach((p)=>{if(p)placeChips+=`<button type="button" class="chip" onclick="setStopLocation(__IDX__, '${escapeJs(p)}')">${escapeHtml(p)}</button>`;});
 document.getElementById("stopsListContainer").innerHTML=stops.map((st,i)=>{
-const curStay=Math.max(0,Number(st.stayMin)||0);
-const chips=placeChips.replace(/__IDX__/g,String(i));
+const curStay=Math.max(0,Number(st.stayMin)||0),chips=placeChips.replace(/__IDX__/g,String(i));
 const upBtn=`<button type="button" class="btn-mini" ${i===0?"disabled style='opacity:0.35;'":""} onclick="moveStop(${i},-1)">▲</button>`;
 const downBtn=`<button type="button" class="btn-mini" ${i===stops.length-1?"disabled style='opacity:0.35;'":""} onclick="moveStop(${i},1)">▼</button>`;
 return`<div class="wp-card" style="border-left:5px solid #2563eb;border-color:#93c5fd;margin:8px 0;"><div class="wp-header"><span class="wp-title" style="color:#1e3a8a;">📍 立ち寄り #${i+1}（全ルート共通）</span><div class="wp-actions">${upBtn}${downBtn}<button type="button" class="btn-mini danger" onclick="removeStop(${i})">削除</button></div></div><div class="chip-row">${chips}</div><input type="text" id="stopLoc_${i}" value="${escapeHtml(st.location)}" oninput="setStopLocation(${i}, this.value)" placeholder="例: 柴田豆腐 / 駒ヶ根 明治亭 / 立ち寄り店舗" style="margin-bottom:8px;" /><div class="field"><label>⏱ 滞在予定時間（全ルート共通加算・分）</label><div class="chip-row">${[0,15,30,60,90].map((m)=>`<button type="button" id="stopStayChip_${i}_${m}" class="chip stay ${curStay===m?"active":""}" onclick="setStopStay(${i}, ${m})">${m}分</button>`).join("")}</div><input type="number" id="stopStay_${i}" min="0" max="1440" step="5" value="${curStay}" oninput="setStopStay(${i}, this.value)" /></div></div>`;
@@ -131,44 +131,58 @@ return`<div class="wp-card" style="border-left:5px solid #2563eb;border-color:#9
 }
 function renderMacroLegs(){
 const totalMacro=stops.length+1;
-while(macroConfigs.length<totalMacro)macroConfigs.push({mode:"hwy",ic1:"",ic2:""});
+while(macroConfigs.length<totalMacro)macroConfigs.push({useHwy:true,entryIc:"",exitIc:""});
 const oEl=document.getElementById("originInput"),dEl=document.getElementById("destInput");
 const nodeNames=[(oEl&&oEl.value.trim())||"出発地",...stops.map((s,i)=>s.location.trim()||`立ち寄り#${i+1}`),(dEl&&dEl.value.trim())||"目的地"];
-const buildIcChips=(legIdx,slot)=>(appSettings.savedIcs||[]).filter(Boolean).map((ic)=>`<button type="button" class="chip ic" onclick="setMacroIc(${legIdx},${slot},'${escapeJs(ic)}')">🛣️ ${escapeHtml(ic)}</button>`).join("");
+const buildIcChips=(legIdx,field)=>(appSettings.savedIcs||[]).filter(Boolean).map((ic)=>`<button type="button" class="chip ic" onclick="setMacroIc(${legIdx},'${field}','${escapeJs(ic)}')">🛣️ ${escapeHtml(ic)}</button>`).join("");
 let html="";
 for(let i=0;i<totalMacro;i++){
-const cfg=macroConfigs[i],m=cfg.mode||"hwy",isLocalStyle=m!=="hwy";
-let icInputsHtml="";
-if(m==="hwy_to_local"||m==="local_to_hwy"){
-const label=m==="hwy_to_local"?"途中で高速を降りるIC（降車IC）":"途中で高速に乗るIC（乗車IC）";
-icInputsHtml=`<div style="margin-top:8px;padding:8px 10px;background:#fff;border:1px dashed #fb923c;border-radius:8px;"><div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:4px;"><span style="font-size:11px;font-weight:800;color:#c2410c;">↳ ${label}</span><button type="button" class="btn-mini ic-fix" onclick="applyMacroIcExitFix(${i},1)">✨出口補正</button></div><div class="chip-row">${buildIcChips(i,1)}</div><input type="text" id="macroIc1_${i}" value="${escapeHtml(cfg.ic1)}" oninput="setMacroIc(${i},1,this.value)" placeholder="例: 土岐IC / 一宮IC" /></div>`;
-}else if(m==="local_hwy_local"){
-icInputsHtml=`<div style="margin-top:8px;padding:8px 10px;background:#fff;border:1px dashed #fb923c;border-radius:8px;display:flex;flex-direction:column;gap:8px;"><div><div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:4px;"><span style="font-size:11px;font-weight:800;color:#c2410c;">↳ ① 高速に乗るIC（乗車IC）</span><button type="button" class="btn-mini ic-fix" onclick="applyMacroIcExitFix(${i},1)">✨出口補正</button></div><div class="chip-row">${buildIcChips(i,1)}</div><input type="text" id="macroIc1_${i}" value="${escapeHtml(cfg.ic1)}" oninput="setMacroIc(${i},1,this.value)" placeholder="例: 一宮IC" /></div><div><div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:4px;"><span style="font-size:11px;font-weight:800;color:#c2410c;">↳ ② 高速を降りるIC（降車IC）</span><button type="button" class="btn-mini ic-fix" onclick="applyMacroIcExitFix(${i},2)">✨出口補正</button></div><div class="chip-row">${buildIcChips(i,2)}</div><input type="text" id="macroIc2_${i}" value="${escapeHtml(cfg.ic2)}" oninput="setMacroIc(${i},2,this.value)" placeholder="例: 土岐IC" /></div></div>`;
+const cfg=macroConfigs[i],useHwy=cfg.useHwy!==false;
+let icPanelHtml="";
+if(useHwy){
+icPanelHtml=`<div class="grid-2" style="margin-top:8px;">
+<div style="padding:8px 10px;background:#fff;border:1.5px dashed #fb923c;border-radius:9px;">
+<div style="display:flex;justify-content:space-between;align-items:center;gap:4px;margin-bottom:4px;"><span style="font-size:11px;font-weight:800;color:#c2410c;">① 乗るIC（任意・空欄=最寄り）</span><div><button type="button" class="btn-mini ic-fix" onclick="applyMacroIcExitFix(${i},'entryIc')">✨補正</button> <button type="button" class="btn-mini" onclick="clearMacroIc(${i},'entryIc')">クリア</button></div></div>
+<div class="chip-row">${buildIcChips(i,"entryIc")}</div>
+<input type="text" id="macro_entryIc_${i}" value="${escapeHtml(cfg.entryIc)}" oninput="setMacroIc(${i},'entryIc',this.value)" placeholder="例: 一宮IC（空欄なら最寄りIC）" />
+</div>
+<div style="padding:8px 10px;background:#fff;border:1.5px dashed #fb923c;border-radius:9px;">
+<div style="display:flex;justify-content:space-between;align-items:center;gap:4px;margin-bottom:4px;"><span style="font-size:11px;font-weight:800;color:#c2410c;">② 降りるIC（任意・空欄=最寄り）</span><div><button type="button" class="btn-mini ic-fix" onclick="applyMacroIcExitFix(${i},'exitIc')">✨補正</button> <button type="button" class="btn-mini" onclick="clearMacroIc(${i},'exitIc')">クリア</button></div></div>
+<div class="chip-row">${buildIcChips(i,"exitIc")}</div>
+<input type="text" id="macro_exitIc_${i}" value="${escapeHtml(cfg.exitIc)}" oninput="setMacroIc(${i},'exitIc',this.value)" placeholder="例: 土岐IC（空欄なら最寄りIC）" />
+</div>
+</div>`;
 }
-html+=`<div class="leg-mode-box ${isLocalStyle?"local-mode":""}" style="margin:8px 0;"><div class="leg-mode-label"><span>区間${i+1}：<strong>${escapeHtml(nodeNames[i])}</strong> ➔ <strong>${escapeHtml(nodeNames[i+1])}</strong></span></div><select id="macroMode_${i}" onchange="onMacroModeChange(${i})"><option value="hwy" ${m==="hwy"?"selected":""}>【高速】で直行</option><option value="local" ${m==="local"?"selected":""}>【下道】で直行</option><option value="hwy_to_local" ${m==="hwy_to_local"?"selected":""}>前半【高速】➔ 途中ICで降りて ➔ 後半【下道】</option><option value="local_to_hwy" ${m==="local_to_hwy"?"selected":""}>前半【下道】➔ 途中ICから乗って ➔ 後半【高速】</option><option value="local_hwy_local" ${m==="local_hwy_local"?"selected":""}>【下道】➔ 乗車IC ➔【高速】➔ 降車IC ➔【下道】</option></select>${icInputsHtml}</div>`;
+html+=`<div class="leg-mode-box ${useHwy?"":"local-mode"}" style="margin:8px 0;"><div class="leg-mode-label"><span>区間${i+1}：<strong>${escapeHtml(nodeNames[i])}</strong> ➔ <strong>${escapeHtml(nodeNames[i+1])}</strong></span></div><select id="macroMode_${i}" onchange="onMacroModeChange(${i})"><option value="hwy" ${useHwy?"selected":""}>【高速】を利用（乗るIC・降りるICの2枠指定可）</option><option value="local" ${!useHwy?"selected":""}>【下道】のみで走行</option></select>${icPanelHtml}</div>`;
 }
 document.getElementById("macroLegsContainer").innerHTML=html;
 }
 function expandMixPlan(origin,dest,stopsArr,configsArr){
 const nodes=[{name:origin,type:"start",stay:0},...stopsArr.map((s)=>({name:s.location.trim(),type:"stop",stay:Math.max(0,Number(s.stayMin)||0)})),{name:dest,type:"end",stay:0}];
-const points=[origin],pointTypes=["start"],stayMins=[],subModes=[];
+const points=[origin],pointTypes=["start"],stayMins=[],subModes=[],forcedIcs=[null];
 for(let i=0;i<nodes.length-1;i++){
-const cfg=configsArr[i]||{mode:"hwy",ic1:"",ic2:""},m=cfg.mode,nextNode=nodes[i+1];
-if(m==="hwy"||m==="local"){
-subModes.push(m);points.push(nextNode.name);pointTypes.push(nextNode.type);stayMins.push(nextNode.stay);
-}else if(m==="hwy_to_local"||m==="local_to_hwy"){
-const ic1=cfg.ic1.trim();if(!ic1)throw new Error(`区間${i+1}の「途中IC」が未入力です。`);
-subModes.push(m==="hwy_to_local"?"hwy":"local");points.push(ic1);pointTypes.push("via");stayMins.push(0);
-subModes.push(m==="hwy_to_local"?"local":"hwy");points.push(nextNode.name);pointTypes.push(nextNode.type);stayMins.push(nextNode.stay);
-}else if(m==="local_hwy_local"){
-const ic1=cfg.ic1.trim(),ic2=cfg.ic2.trim();if(!ic1||!ic2)throw new Error(`区間${i+1}の「乗車IC」「降車IC」を両方入力してください。`);
-subModes.push("local");points.push(ic1);pointTypes.push("via");stayMins.push(0);
-subModes.push("hwy");points.push(ic2);pointTypes.push("via");stayMins.push(0);
-subModes.push("local");points.push(nextNode.name);pointTypes.push(nextNode.type);stayMins.push(nextNode.stay);
+const cfg=configsArr[i]||{useHwy:true,entryIc:"",exitIc:""},nextNode=nodes[i+1];
+if(!cfg.useHwy){
+subModes.push("local");points.push(nextNode.name);pointTypes.push(nextNode.type);stayMins.push(nextNode.stay);forcedIcs.push(null);
+}else{
+const en=(cfg.entryIc||"").trim(),ex=(cfg.exitIc||"").trim();
+if(en&&ex){
+subModes.push("local");points.push(en);pointTypes.push("via");stayMins.push(0);forcedIcs.push(null);
+subModes.push("hwy");points.push(ex);pointTypes.push("via");stayMins.push(0);forcedIcs.push({entry:en,exit:ex});
+subModes.push("local");points.push(nextNode.name);pointTypes.push(nextNode.type);stayMins.push(nextNode.stay);forcedIcs.push(null);
+}else if(en&&!ex){
+subModes.push("local");points.push(en);pointTypes.push("via");stayMins.push(0);forcedIcs.push(null);
+subModes.push("hwy");points.push(nextNode.name);pointTypes.push(nextNode.type);stayMins.push(nextNode.stay);forcedIcs.push({entry:en,exit:null});
+}else if(!en&&ex){
+subModes.push("hwy");points.push(ex);pointTypes.push("via");stayMins.push(0);forcedIcs.push({entry:null,exit:ex});
+subModes.push("local");points.push(nextNode.name);pointTypes.push(nextNode.type);stayMins.push(nextNode.stay);forcedIcs.push(null);
+}else{
+subModes.push("hwy");points.push(nextNode.name);pointTypes.push(nextNode.type);stayMins.push(nextNode.stay);forcedIcs.push(null);
+}
 }
 }
 stayMins.pop();
-return{points,pointTypes,stayMins,subModes};
+return{points,pointTypes,stayMins,subModes,forcedIcs:forcedIcs.slice(1)};
 }
 function callRoutesApiCached(origin,destination,isHighway,apiKey,cacheMap){
 const key=`${origin}__${destination}__${isHighway?"hwy":"local"}`;if(cacheMap.has(key))return cacheMap.get(key);
@@ -189,15 +203,22 @@ if(route.travelAdvisory&&route.travelAdvisory.tollInfo&&Array.isArray(route.trav
 const jpy=route.travelAdvisory.tollInfo.estimatedPrice.find((p)=>p.currencyCode==="JPY");
 if(jpy)googleToll=Number(jpy.units||0)+Math.round((jpy.nanos||0)/1e9);
 }
-const stepInfo=isHighway?analyzeNationwideSteps(leg.steps||[],distMeters/1000,googleToll):{hasTollRoad:false,urbanType:null,urbanMeters:0,nexcoMeters:0,estHwyKm:0,roadTags:[]};
-return{distanceKm:distMeters/1000,highwayKm:stepInfo.estHwyKm,hasTollRoad:stepInfo.hasTollRoad,urbanType:stepInfo.urbanType,urbanMeters:stepInfo.urbanMeters,nexcoMeters:stepInfo.nexcoMeters,roadTags:stepInfo.roadTags,durationMin:Math.max(1,Math.round(durationSec/60)),encodedPolyline:route.polyline?route.polyline.encodedPolyline:"",startLatLng:leg.startLocation&&leg.startLocation.latLng?leg.startLocation.latLng:null,endLatLng:leg.endLocation&&leg.endLocation.latLng?leg.endLocation.latLng:null,googleToll};
+const stepInfo=isHighway?analyzeNationwideSteps(leg.steps||[],distMeters/1000,googleToll):{hasTollRoad:false,urbanType:null,urbanMeters:0,nexcoMeters:0,estHwyKm:0,roadTags:[],detectedEntryIc:null,detectedExitIc:null};
+return{distanceKm:distMeters/1000,highwayKm:stepInfo.estHwyKm,hasTollRoad:stepInfo.hasTollRoad,urbanType:stepInfo.urbanType,urbanMeters:stepInfo.urbanMeters,nexcoMeters:stepInfo.nexcoMeters,roadTags:stepInfo.roadTags,detectedEntryIc:stepInfo.detectedEntryIc,detectedExitIc:stepInfo.detectedExitIc,durationMin:Math.max(1,Math.round(durationSec/60)),encodedPolyline:route.polyline?route.polyline.encodedPolyline:"",startLatLng:leg.startLocation&&leg.startLocation.latLng?leg.startLocation.latLng:null,endLatLng:leg.endLocation&&leg.endLocation.latLng?leg.endLocation.latLng:null,googleToll};
 }
 function analyzeNationwideSteps(steps,totalKm,googleToll){
 const urbanPatterns=[{name:"首都高速",re:/首都高速/},{name:"阪神高速",re:/阪神高速/},{name:"名古屋高速",re:/名古屋高速/},{name:"福岡高速",re:/福岡高速/},{name:"北九州高速",re:/北九州高速/},{name:"広島高速",re:/広島高速/},{name:"名二環",re:/(名二環|名古屋第二環状)/},{name:"東京外環道",re:/(外環|東京外かく環状)/},{name:"京葉/第三京浜/横浜新道",re:/(京葉道路|第三京浜|横浜新道|横浜横須賀道路)/}];
 const nexcoRegex=/(道央道|札樽道|道東道|東北道|秋田道|山形道|磐越道|常磐道|関越道|上信越道|北陸道|中央道|中央自動車道|長野道|東名高速|新東名|名神高速|新名神|東海北陸|伊勢湾岸|東名阪|伊勢道|紀勢道|中国道|山陽道|播磨道|岡山道|米子道|松江道|広島道|浜田道|山陰道|瀬戸中央道|神戸淡路鳴門|しまなみ|徳島道|松山道|高松道|高知道|九州道|長崎道|大分道|宮崎道|東九州道|沖縄道|高速|自動車道|有料道路)/;
-let urbanMeters=0,nexcoMeters=0,detectedUrban=null;const roadTagSet=new Set();
+let urbanMeters=0,nexcoMeters=0,detectedUrban=null;
+const roadTagSet=new Set(),icCandidates=[];
 for(const s of steps){
 const inst=(s.navigationInstruction&&s.navigationInstruction.instructions)||"",m=s.distanceMeters||0;
+const icMatches=inst.match(/([一-龠ぁ-んァ-ヶーA-Za-z0-9]+?(?:スマートIC|IC|出入口|出口|入口))/g);
+if(icMatches){
+for(const rawIc of icMatches){
+if(!/(JCT|PA|SA|料金所|方面)/.test(rawIc)&&rawIc.length>=3&&rawIc.length<=16)icCandidates.push(rawIc);
+}
+}
 const isAccessSign=/(入口|ランプ)/.test(inst);
 let matchedUrban=null;
 for(const u of urbanPatterns){if(u.re.test(inst)){matchedUrban=u.name;break;}}
@@ -211,14 +232,16 @@ if(rm)roadTagSet.add(rm[1].replace("中央自動車道","中央道"));
 const totalHwyMeters=urbanMeters+nexcoMeters,hasTollRoad=googleToll>0||totalHwyMeters>=1500;
 const estHwyKm=hasTollRoad?Math.max(Math.round((totalHwyMeters/1000)*10)/10,Math.round(totalKm*0.65*10)/10):0;
 if(roadTagSet.size===0&&hasTollRoad)roadTagSet.add("NEXCO/有料道路");
-return{hasTollRoad,urbanType:detectedUrban,urbanMeters,nexcoMeters,estHwyKm:Math.min(totalKm,estHwyKm),roadTags:Array.from(roadTagSet).slice(0,3)};
+const detectedEntryIc=icCandidates.length>0?icCandidates[0]:null;
+const detectedExitIc=icCandidates.length>1?icCandidates[icCandidates.length-1]:(icCandidates.length===1&&/出口/.test(icCandidates[0])?icCandidates[0]:null);
+return{hasTollRoad,urbanType:detectedUrban,urbanMeters,nexcoMeters,estHwyKm:Math.min(totalKm,estHwyKm),roadTags:Array.from(roadTagSet).slice(0,3),detectedEntryIc,detectedExitIc};
 }
 function buildWaypointPayload(text){const m=text.match(/^\s*(-?\d+(?:\.\d+)?)\s*,\s*(-?\d+(?:\.\d+)?)\s*$/);return m?{location:{latLng:{latitude:parseFloat(m[1]),longitude:parseFloat(m[2])}}}:{address:text};}
 function calculateLegToll(legData,isHighway,depDateObj,arrDateObj,opts){
-if(!isHighway||(!legData.hasTollRoad&&legData.googleToll<=0))return{normalToll:0,finalToll:0,discountLabel:"",actuallyHwy:false,roadTags:[]};
+if(!isHighway||(!legData.hasTollRoad&&legData.googleToll<=0))return{normalToll:0,finalToll:0,discountLabel:"",actuallyHwy:false,roadTags:[],icSpanText:""};
 let baseNormal=legData.googleToll;
 if(baseNormal<=0&&opts.useNexcoFallback){const km=legData.highwayKm>0?legData.highwayKm:legData.distanceKm*0.75;baseNormal=Math.max(300,Math.round(((150+km*24.6)*1.1)/10)*10);}
-if(baseNormal<=0)return{normalToll:0,finalToll:0,discountLabel:"",actuallyHwy:false,roadTags:[]};
+if(baseNormal<=0)return{normalToll:0,finalToll:0,discountLabel:"",actuallyHwy:false,roadTags:[],icSpanText:""};
 const isMidnight=opts.useMidnight?checkMidnightOverlap(depDateObj,arrDateObj):false,isHoliday=opts.useHoliday;
 let discountLabel="",finalToll=baseNormal;
 if(isHoliday||isMidnight){
@@ -231,10 +254,15 @@ const nexcoDiscTarget=Math.max(0,baseNormal-urbanNonDisc);
 finalToll=Math.round((nexcoDiscTarget*0.7+urbanNonDisc)/10)*10;
 if(nexcoDiscTarget>0)discountLabel=isHoliday&&isMidnight?"休日・深夜割引適用":isHoliday?"休日割引適用":"深夜割引適用";
 }
-return{normalToll:baseNormal,finalToll,discountLabel,actuallyHwy:true,roadTags:legData.roadTags||[]};
+const enIc=legData.detectedEntryIc,exIc=legData.detectedExitIc;
+let icSpanText="";
+if(enIc&&exIc&&enIc!==exIc)icSpanText=`${enIc} ➔ ${exIc}`;
+else if(enIc)icSpanText=`${enIc}〜`;
+else if(exIc)icSpanText=`〜${exIc}`;
+return{normalToll:baseNormal,finalToll,discountLabel,actuallyHwy:true,roadTags:legData.roadTags||[],icSpanText};
 }
 function checkMidnightOverlap(startDt,endDt){for(let t=startDt.getTime();t<=endDt.getTime();t+=600000){const h=new Date(t).getHours();if(h>=0&&h<4)return true;}return false;}
-function buildScheduleForStrategy(points,pointTypes,rawLegs,modes,stayMins,baseDateObj,timeMode,opts){
+function buildScheduleForStrategy(points,pointTypes,rawLegs,modes,stayMins,baseDateObj,timeMode,opts,forcedIcsArr){
 const n=rawLegs.length,totalMoveMin=rawLegs.reduce((a,l)=>a+l.durationMin,0),totalStayMin=stayMins.reduce((a,s)=>a+s,0);
 let cursorMs=baseDateObj.getTime()-(timeMode==="arrive"?(totalMoveMin+totalStayMin)*60000:0);
 const startTime=new Date(cursorMs),scheduledLegs=[];let totalDistKm=0,totalNormalToll=0,totalFinalToll=0;
@@ -242,9 +270,16 @@ for(let i=0;i<n;i++){
 const leg=rawLegs[i],isHwy=modes[i]==="hwy",dep=new Date(cursorMs),arr=new Date(cursorMs+leg.durationMin*60000);
 const isLastLeg=i===n-1,stay=!isLastLeg&&i<stayMins.length?Math.max(0,Number(stayMins[i])||0):0,nextDep=new Date(arr.getTime()+stay*60000);
 const tollInfo=calculateLegToll(leg,isHwy,dep,arr,opts);
+const forced=forcedIcsArr&&forcedIcsArr[i]?forcedIcsArr[i]:null;
+let finalIcSpan=tollInfo.icSpanText;
+if(forced){
+const fEn=forced.entry||leg.detectedEntryIc||"最寄りIC";
+const fEx=forced.exit||leg.detectedExitIc||"最寄りIC";
+finalIcSpan=`${fEn} ➔ ${fEx}`;
+}
 totalDistKm+=leg.distanceKm;totalNormalToll+=tollInfo.normalToll;totalFinalToll+=tollInfo.finalToll;
 const destType=!isLastLeg&&pointTypes[i+1]?pointTypes[i+1]:"end";
-scheduledLegs.push({index:i+1,from:points[i],to:points[i+1],destType,isHwy:tollInfo.actuallyHwy,roadTags:tollInfo.roadTags,distanceKm:leg.distanceKm,durationMin:leg.durationMin,depTime:dep,arrTime:arr,stayMin:stay,nextDepTime:nextDep,normalToll:tollInfo.normalToll,finalToll:tollInfo.finalToll,discountLabel:tollInfo.discountLabel,encodedPolyline:leg.encodedPolyline,startLatLng:leg.startLatLng,endLatLng:leg.endLatLng,weather:null});
+scheduledLegs.push({index:i+1,from:points[i],to:points[i+1],destType,isHwy:tollInfo.actuallyHwy,roadTags:tollInfo.roadTags,icSpanText:finalIcSpan,distanceKm:leg.distanceKm,durationMin:leg.durationMin,depTime:dep,arrTime:arr,stayMin:stay,nextDepTime:nextDep,normalToll:tollInfo.normalToll,finalToll:tollInfo.finalToll,discountLabel:tollInfo.discountLabel,encodedPolyline:leg.encodedPolyline,startLatLng:leg.startLatLng,endLatLng:leg.endLatLng,weather:null});
 cursorMs=nextDep.getTime();
 }
 const endTime=new Date(cursorMs),fuelCost=Math.round((totalDistKm/opts.fuelEfficiency)*opts.gasPrice);
@@ -259,14 +294,13 @@ if(!origin||!dest){alert("出発地と目的地を入力してください。");
 for(let i=0;i<stops.length;i++)if(!stops[i].location.trim()){alert(`立ち寄り #${i+1} の場所が未入力です。入力するか「削除」してください。`);return;}
 const dateStr=document.getElementById("travelDate").value,timeStr=document.getElementById("travelTime").value;
 if(!dateStr||!timeStr){alert("走行日と時刻を指定してください。");return;}
-let mixPlan;
-try{mixPlan=expandMixPlan(origin,dest,stops,macroConfigs);}catch(e){alert(e.message);return;}
+const mixPlan=expandMixPlan(origin,dest,stops,macroConfigs);
 const[yy,mm,dd]=dateStr.split("-").map(Number),[hh,min]=timeStr.split(":").map(Number);
 const baseDateObj=new Date(yy,mm-1,dd,hh,min,0),timeMode=document.getElementById("timeMode").value;
 const opts={fuelEfficiency:parseFloat(document.getElementById("fuelEfficiency").value)||14.0,gasPrice:parseInt(document.getElementById("gasPrice").value,10)||160,splitCount:Math.max(1,parseInt(document.getElementById("splitCount").value,10)||1),useHoliday:document.getElementById("chkHolidayDisc").checked,useMidnight:document.getElementById("chkMidnightDisc").checked,excludeUrban:document.getElementById("chkUrbanExclude").checked,useNexcoFallback:document.getElementById("chkNexcoFallback").checked};
 const commonPoints=[origin,...stops.map((s)=>s.location.trim()),dest],commonPointTypes=["start",...stops.map(()=>"stop"),"end"],commonStayMins=stops.map((s)=>Math.max(0,Number(s.stayMin)||0));
 const hwyModes=new Array(commonPoints.length-1).fill("hwy"),localModes=new Array(commonPoints.length-1).fill("local");
-const btn=document.getElementById("btnExecute");btn.disabled=true;btn.textContent="⏳ ルート・ETC料金・各地の天気を計算中...";
+const btn=document.getElementById("btnExecute");btn.disabled=true;btn.textContent="⏳ ルート・実利用IC・ETC料金・天気を計算中...";
 try{
 const routeCache=new Map();
 const[mixRawLegs,hwyRawLegs,localRawLegs]=await Promise.all([
@@ -274,9 +308,9 @@ Promise.all(mixPlan.subModes.map((m,i)=>callRoutesApiCached(mixPlan.points[i],mi
 Promise.all(hwyModes.map((_,i)=>callRoutesApiCached(commonPoints[i],commonPoints[i+1],true,apiKey,routeCache))),
 Promise.all(localModes.map((_,i)=>callRoutesApiCached(commonPoints[i],commonPoints[i+1],false,apiKey,routeCache)))
 ]);
-const mixStrat=buildScheduleForStrategy(mixPlan.points,mixPlan.pointTypes,mixRawLegs,mixPlan.subModes,mixPlan.stayMins,baseDateObj,timeMode,opts);
-const hwyStrat=buildScheduleForStrategy(commonPoints,commonPointTypes,hwyRawLegs,hwyModes,commonStayMins,baseDateObj,timeMode,opts);
-const localStrat=buildScheduleForStrategy(commonPoints,commonPointTypes,localRawLegs,localModes,commonStayMins,baseDateObj,timeMode,opts);
+const mixStrat=buildScheduleForStrategy(mixPlan.points,mixPlan.pointTypes,mixRawLegs,mixPlan.subModes,mixPlan.stayMins,baseDateObj,timeMode,opts,mixPlan.forcedIcs);
+const hwyStrat=buildScheduleForStrategy(commonPoints,commonPointTypes,hwyRawLegs,hwyModes,commonStayMins,baseDateObj,timeMode,opts,null);
+const localStrat=buildScheduleForStrategy(commonPoints,commonPointTypes,localRawLegs,localModes,commonStayMins,baseDateObj,timeMode,opts,null);
 const viaCount=mixPlan.pointTypes.filter((t)=>t==="via").length;
 lastResult={stopCount:stops.length,viaCount,opts,hwy:hwyStrat,mix:mixStrat,local:localStrat};
 await fetchAllLegWeathers(lastResult,apiKey);
@@ -353,15 +387,19 @@ function renderDetailSection(res,tab){
 const hwy=res.hwy,mix=res.mix,target=tab==="mix"?mix:hwy,labelName=tab==="mix"?"ミックスルート":"全高速ルート";
 const diffBadgeHtml=`<span class="etc-disc">（全高速比：時間 ${formatSignedDiff(mix.totalMoveMin-hwy.totalMoveMin,"分")} / ETC ${formatSignedDiff(mix.totalFinalToll-hwy.totalFinalToll,"円")}）</span>`;
 document.getElementById("tollSummaryBox").innerHTML=`<div>【全高速（立ち寄り${res.stopCount}ヶ所）】 走行${formatDuration(hwy.totalMoveMin)}＋滞在${formatDuration(hwy.totalStayMin)} / 通常ETC: ${hwy.totalNormalToll.toLocaleString()}円 ➔ <span class="etc-disc">適用後: ${hwy.totalFinalToll.toLocaleString()}円</span></div><div>【ミックス（立ち寄り${res.stopCount}＋経由IC ${res.viaCount}ヶ所 / 走行${formatDuration(mix.totalMoveMin)}＋滞在${formatDuration(mix.totalStayMin)}）】 通常ETC: ${mix.totalNormalToll.toLocaleString()}円 ➔ <span class="etc-disc">適用後: ${mix.totalFinalToll.toLocaleString()}円</span> ${diffBadgeHtml}</div>`;
-document.getElementById("legDetailTitle").textContent=`▼ ${labelName} 区間別タイムテーブル＆適用ETC明細（到着時刻の現地天気付）`;
+document.getElementById("legDetailTitle").textContent=`▼ ${labelName} 区間別タイムテーブル＆適用ETC明細（実利用IC・到着時刻の現地天気付）`;
 document.getElementById("legTimelineList").innerHTML=target.legs.map((leg)=>{
-let etcHtml="ETC 0円",roadTagHtml="";
-if(leg.isHwy){if(leg.roadTags&&leg.roadTags.length>0)roadTagHtml=` [${escapeHtml(leg.roadTags.join("/"))}]`;etcHtml=leg.normalToll>leg.finalToll?`<span class="etc-disc">${leg.discountLabel} ETC ${leg.finalToll.toLocaleString()}円</span> <span class="etc-orig">(通常${leg.normalToll.toLocaleString()}円)</span>`:`ETC ${leg.finalToll.toLocaleString()}円`;}
+let etcHtml="ETC 0円",roadTagHtml="",icBadgeHtml="";
+if(leg.isHwy){
+if(leg.roadTags&&leg.roadTags.length>0)roadTagHtml=` [${escapeHtml(leg.roadTags.join("/"))}]`;
+if(leg.icSpanText)icBadgeHtml=` <span style="font-size:11px;background:#eef2ff;color:#3730a3;border:1px solid #c7d2fe;padding:1px 7px;border-radius:5px;font-weight:800;">🛣️ ${escapeHtml(leg.icSpanText)}</span>`;
+etcHtml=leg.normalToll>leg.finalToll?`<span class="etc-disc">${leg.discountLabel} ETC ${leg.finalToll.toLocaleString()}円</span> <span class="etc-orig">(通常${leg.normalToll.toLocaleString()}円)</span>`:`ETC ${leg.finalToll.toLocaleString()}円`;
+}
 const roleBadge=leg.destType==="via"?` <span style="font-size:11px;background:#ffedd5;color:#9a3412;padding:1px 6px;border-radius:5px;font-weight:800;">ミックス経由IC</span>`:leg.destType==="stop"?` <span style="font-size:11px;background:#dbeafe;color:#1e40af;padding:1px 6px;border-radius:5px;font-weight:800;">立ち寄り地</span>`:"";
 const stayHtml=leg.stayMin>0?`<span class="stay-pill">⏱ ${escapeHtml(leg.to)} 滞在${leg.stayMin}分 ➔ ${formatTime(leg.nextDepTime)}発</span>`:"";
 const weatherHtml=leg.weather?`<span class="leg-weather-pill">${leg.weather.icon} ${escapeHtml(leg.to)}到着時: ${leg.weather.text} ${leg.weather.temp}℃ / 降水${leg.weather.pop}%</span>`:"";
 const badgesRow=stayHtml||weatherHtml?`<div class="leg-badges-row">${stayHtml}${weatherHtml}</div>`:"";
-return`<li class="leg-item"><div class="leg-top"><span class="time-pill">${formatTime(leg.depTime)}発 ➔ ${formatTime(leg.arrTime)}着</span><span class="mode-pill ${leg.isHwy?"":"local"}">区間${leg.index}（${leg.isHwy?"高速":"下道"}${roadTagHtml}）</span><strong>${escapeHtml(leg.from)} ➔ ${escapeHtml(leg.to)}</strong>${roleBadge}</div><div style="color:var(--text-muted); font-size:12px; font-weight:700;">（${leg.distanceKm.toFixed(1)}km / 移動${formatDuration(leg.durationMin)} / ${etcHtml}）</div>${badgesRow}</li>`;
+return`<li class="leg-item"><div class="leg-top"><span class="time-pill">${formatTime(leg.depTime)}発 ➔ ${formatTime(leg.arrTime)}着</span><span class="mode-pill ${leg.isHwy?"":"local"}">区間${leg.index}（${leg.isHwy?"高速":"下道"}${roadTagHtml}）</span><strong>${escapeHtml(leg.from)} ➔ ${escapeHtml(leg.to)}</strong>${roleBadge}${icBadgeHtml}</div><div style="color:var(--text-muted); font-size:12px; font-weight:700;">（${leg.distanceKm.toFixed(1)}km / 移動${formatDuration(leg.durationMin)} / ${etcHtml}）</div>${badgesRow}</li>`;
 }).join("");
 document.getElementById("naviSectionTitle").textContent=`▼ ${labelName} 区間別ナビ開始（全${target.legs.length}区間）`;
 let naviHtml=target.legs.map((leg)=>`<a class="btn-navi" href="${buildGoogleMapsDirUrl(leg.from,leg.to,[],!leg.isHwy)}" target="_blank" rel="noopener">区間${leg.index} を開始（${escapeHtml(leg.from)} ➔ ${escapeHtml(leg.to)}）</a>`).join("");
